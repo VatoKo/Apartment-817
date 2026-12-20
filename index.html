@@ -99,6 +99,7 @@
     <button data-style="modern">Modern</button>
     <button data-style="scandi">Scandinavian</button>
     <button data-style="lux" class="on">Warm luxury</button>
+    <button data-style="mine">My style</button>
   </div>
   <div id="timeWrap">
     <div id="timeCol">
@@ -123,7 +124,7 @@
       <span><kbd>Mouse</kbd></span><span>Look around (click the view first; drag also works)</span>
       <span><kbd>E</kbd></span><span>Open or close the door in front of you</span>
       <span><kbd>V</kbd></span><span>Dollhouse view: roof off, orbit with the mouse. Double-click a floor to walk there</span>
-      <span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></span><span>Modern · Scandinavian · Warm luxury</span>
+      <span><kbd>1</kbd>–<kbd>4</kbd></span><span>Modern · Scandinavian · Warm luxury · My style</span>
       <span><kbd>F</kbd></span><span>Empty house: hide all furniture and fittings</span>
       <span><kbd>Esc</kbd></span><span>Release the mouse</span>
     </div>
@@ -140,6 +141,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { Sky } from 'three/addons/objects/Sky.js';
+import { Reflector } from 'three/addons/objects/Reflector.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -309,6 +311,48 @@ function screedTex() { // cement screed: cloudy grey with fine aggregate speckle
     let L = 0.80 + 0.15 * (n - 0.5) + 0.08 * (f - 0.5); const sp = hash2(Math.floor(u * 512), Math.floor(v * 512));
     if (sp > 0.985) L *= 0.8; else if (sp < 0.012) L *= 1.08; o[0] = L; o[1] = L * 0.985; o[2] = L * 0.96;
   }), { rep: 1 / 2.5 });
+}
+function microTex() { // microcement: soft cloudy trowel marks
+  return texFrom(pixelCanvas(512, (u, v, o) => {
+    const n = fbm(u * 3, v * 3, 3, 3, 5), f = fbm(u * 40, v * 40, 40, 40, 2), sw = fbm(u * 8 + n * 2, v * 2, 8, 2, 3);
+    const L = 0.93 + 0.07 * (n - 0.5) + 0.025 * (f - 0.5) + 0.035 * (sw - 0.5); o[0] = o[1] = o[2] = L;
+  }), { rep: 1 / 2.4 });
+}
+function stripTiles() { // handmade glazed tiles 6.5 x 20 cm, stacked vertically; returns colour + bump
+  const C = 8, R = 3, TW = 0.065, TH = 0.20, G = 0.0012;
+  const cell = (u, v) => { const fx = u * C, fy = v * R, c = Math.floor(fx), r = Math.floor(fy), lx = fx - c, ly = fy - r;
+    return { c, r, e: Math.min(Math.min(lx, 1 - lx) * TW, Math.min(ly, 1 - ly) * TH) }; };
+  const col = pixelCanvas(512, (u, v, o) => { const { c, r, e } = cell(u, v);
+    if (e < G) { o[0] = o[1] = o[2] = 0.97; return; }
+    const t = hash2(c * 3.1 + 5, r * 7.7 + 2), glaze = fbm(u * 6, v * 5, 6, 5, 4), pool = 1 - smooth(G, 0.009, e);
+    const L = 0.84 + 0.13 * t + 0.09 * (glaze - 0.5) - 0.12 * pool; o[0] = o[1] = o[2] = L; });
+  const bump = pixelCanvas(512, (u, v, o) => { const { e } = cell(u, v);
+    const L = e < G ? 0 : (0.6 + 0.25 * fbm(u * 10, v * 8, 10, 8, 3) + 0.15 * fbm(u * 24, v * 18, 24, 18, 2)) * smooth(G, 0.006, e); o[0] = o[1] = o[2] = L; });
+  const m = texFrom(col), b = texFrom(bump, { srgb: false }); for (const t of [m, b]) t.repeat.set(1 / (C * TW), 1 / (R * TH));
+  return [m, b];
+}
+function mosaicTex() { // 5 cm square floor mosaic
+  const N = 8, S = 0.05, G = 0.0015;
+  return texFrom(pixelCanvas(512, (u, v, o) => {
+    const fx = u * N, fy = v * N, c = Math.floor(fx), r = Math.floor(fy), e = Math.min(fx - c, 1 - fx + c, fy - r, 1 - fy + r) * S;
+    const L = e < G ? 0.93 : 0.86 + 0.1 * hash2(c + 1.3, r + 7.1) + 0.05 * (fbm(u * 16, v * 16, 16, 16, 2) - 0.5); o[0] = o[1] = o[2] = L;
+  }), { rep: 1 / (N * S) });
+}
+function checkerTex(S = 0.10, G = 0.0015) { // checkerboard of S-sized squares: white and a lighter burgundy, thin grout
+  const N = 4, A = [0.95, 0.93, 0.90], Bc = [0.62, 0.30, 0.34];
+  return texFrom(pixelCanvas(512, (u, v, o) => {
+    const fx = u * N, fy = v * N, c = Math.floor(fx), r = Math.floor(fy), e = Math.min(fx - c, 1 - fx + c, fy - r, 1 - fy + r) * S;
+    if (e < G) { o[0] = 0.86; o[1] = 0.84; o[2] = 0.81; return; }
+    const k = (c + r) & 1 ? Bc : A, t = 0.96 + 0.06 * hash2(c + 2.3, r + 5.9) + 0.03 * (fbm(u * 12, v * 12, 12, 12, 2) - 0.5);
+    o[0] = k[0] * t; o[1] = k[1] * t; o[2] = k[2] * t;
+  }), { rep: 1 / (N * S) });
+}
+function glowTex(w, h, iw, ih, k) { // soft halo around a rectangle (for the backlit mirror)
+  return texFrom(pixelCanvas(256, (u, v, o) => {
+    const dx = Math.abs((u - 0.5) * w) - iw / 2, dy = Math.abs((v - 0.5) * h) - ih / 2;
+    const d = Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0);
+    o[0] = o[1] = o[2] = d <= 0 ? 1 : Math.exp(-d / k);
+  }), { srgb: false });
 }
 function fluteTex() {
   return texFrom(pixelCanvas(512, (u, v, o) => {
@@ -510,9 +554,37 @@ function buildMaterials() {
   });
 }
 
+// "My style" — bathroom: sand-peach microcement, dusty rose shower tiles, burgundy arch, light blue outline, smoked oak, brushed steel
+const MM = {};
+function buildMineMaterials() {
+  const tile = (c) => std({ color: c, map: TEX.strip, bumpMap: TEX.stripBump, bumpScale: 1.4, roughness: 0.13, envMapIntensity: 1.3 });
+  const oakTex = TEX.grain.clone(); oakTex.center.set(0.5, 0.5); oakTex.rotation = Math.PI / 2; oakTex.needsUpdate = true; // vertical grain
+  Object.assign(MM, {
+    mc: std({ color: '#e7ccb5', map: TEX.micro, roughness: 0.82 }),
+    mcFloor: std({ color: '#ddc0a8', map: TEX.micro, roughness: 0.78 }),
+    mcBasin: std({ color: '#e7ccb5', map: TEX.micro, roughness: 0.6, side: THREE.DoubleSide }),
+    stone: std({ color: '#efe6dc', map: TEX.micro, roughness: 0.45 }),
+    shower: tile('#a9cbe0'),
+    archChk: std({ color: '#ffffff', map: TEX.archChk, roughness: 0.2, envMapIntensity: 1.3 }),
+    ceramic: std({ color: '#a9cbe0', roughness: 0.16, envMapIntensity: 1.2 }), ceramicIn: std({ color: '#98bcd2', roughness: 0.22 }),
+    mosaic: std({ color: '#ffffff', map: TEX.checker, roughness: 0.35 }),
+    oak: std({ color: '#7a5a43', map: oakTex, roughness: 0.55 }),
+    oakVanity: std({ color: '#86634a', map: oakTex, roughness: 0.55 }), // same oak, lifted: its front only gets glancing light
+    steel: std({ color: 0xb4b6b8, metalness: 0.9, roughness: 0.38 }),
+    towel: std({ color: '#f2ece4', map: TEX.fabric, roughness: 0.95 }),
+    halo: new THREE.MeshBasicMaterial({ color: 0xffd6ac, alphaMap: TEX.halo, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending }),
+  });
+  MM.archChkIn = MM.archChk.clone(); MM.archChkIn.side = THREE.DoubleSide;
+}
 let styleAnim = null; let currentStyle = 'lux';
 function setStyle(name, instant = false) {
-  currentStyle = name;
+  const wasMine = currentStyle === 'mine'; currentStyle = name;
+  if (!instant && (name === 'mine' || wasMine)) { // My style swaps whole rooms: cross-fade instead of tweening colours
+    document.querySelectorAll('#styleSeg button').forEach((b) => b.classList.toggle('on', b.dataset.style === name));
+    pendingSwap = () => { refreshMode(); toast(name === 'mine' ? 'My style: bathroom designed; other rooms stay a bare shell until we style them' : 'Style switched'); };
+    return;
+  }
+  if (name === 'mine') return;
   if (emptyMode && !instant) { // the shell stays raw; the style is applied when the furniture comes back
     document.querySelectorAll('#styleSeg button').forEach((b) => b.classList.toggle('on', b.dataset.style === name));
     toast('Style saved: it shows when you switch "Empty house" off'); return;
@@ -562,9 +634,12 @@ const CTX = new THREE.Group();   // surrounding building (hidden in dollhouse)
 const DYN = new THREE.Group();   // doors and other moving parts
 const FURN = new THREE.Group();      // furniture, fittings and decor (hidden in "empty house")
 const FURN_CEIL = new THREE.Group(); // furniture hung from the ceiling (pendant, curtain tracks)
+const MINE = new THREE.Group(), MINE_CEIL = new THREE.Group(); // "My style" rooms (only the bathroom so far)
 scene.add(DYN);
 let P = G;
 let emptyMode = false, FURN_COL = false;
+const shell = () => emptyMode || currentStyle === 'mine'; // rooms shown as the bare builder's shell
+const colOn = (f) => !f || (!emptyMode && (f === 'mine') === (currentStyle === 'mine'));
 function mesh(geo, mat, x = 0, y = 0, z = 0, o = {}) {
   const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z);
   if (o.rx || o.ry || o.rz) m.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0, o.order || 'XYZ');
@@ -718,21 +793,30 @@ function buildArchitecture() {
   openFrameX(8.20, 9.00, 3.20, 3.30, SL.door); // closet doorway, cased to the ceiling
 
   // shower: tiled wall with an arched doorway, level floor with a linear drain, tiled bench + niche shelves
-  const ax0 = 8.45, ax1 = 9.25, spring = 1.80, ar = (ax1 - ax0) / 2; const aw = new THREE.Shape();
-  aw.moveTo(8.20, 0); aw.lineTo(ax0, 0); aw.lineTo(ax0, spring); aw.absarc((ax0 + ax1) / 2, spring, ar, Math.PI, 0, true);
-  aw.lineTo(ax1, 0); aw.lineTo(9.51, 0); aw.lineTo(9.51, H); aw.lineTo(8.20, H); aw.lineTo(8.20, 0);
+  const ax0 = ARCH.x0, ax1 = ARCH.x1; const aw = archShape();
   const awg = new THREE.ExtrudeGeometry(aw, { depth: 0.10, bevelEnabled: false, curveSegments: 28 }); awg.translate(0, 0, -0.538); // flush with the tiled face of the column
   mesh(awg, SL.bathTile); col(8.20, ax0, -0.538, -0.438); col(ax1, 9.51, -0.538, -0.438);
   boxW(8.30, 9.40, 0.004, 0.0055, 0.80, 0.86, MAT.steel, { cast: false });
   boxW(8.32, 9.38, 0.0055, 0.0062, 0.826, 0.834, MAT.black, { cast: false });
   boxW(7.70, 8.20, 0, 0.45, 0.30, 0.90, SL.bathTile); col(7.70, 8.20, 0.30, 0.90);
-  for (const y of [1.05, 1.45]) boxW(7.70, 8.20, y, y + 0.03, 0.30, 0.90, SL.counter);
+  for (const y of [1.40, 1.80]) boxW(7.70, 8.20, y, y + 0.05, 0.30, 0.90, SL.counter); // above head height when seated on the bench
 
   // electrical panel by the front door (inside the entry cupboard when furnished)
   boxW(5.42, 5.72, 1.30, 1.70, -2.40, -2.386, MAT.panel); boxW(5.68, 5.69, 1.47, 1.53, -2.386, -2.380, MAT.alu);
 
   // sockets and switches, positions and heights from the electrical sheet
   for (const d of DEVICES) wallDevice(...d);
+}
+const ARCH = { x0: 8.393, x1: 9.193, spring: 2.10 }; // right reveal face lines up with the vent shaft and toilet boxing
+function archShape() { // shower wall from the column to the outer wall, with the arched doorway cut out
+  const { x0, x1, spring } = ARCH, aw = new THREE.Shape();
+  aw.moveTo(8.20, 0); aw.lineTo(x0, 0); aw.lineTo(x0, spring); aw.absarc((x0 + x1) / 2, spring, (x1 - x0) / 2, Math.PI, 0, true);
+  aw.lineTo(x1, 0); aw.lineTo(9.51, 0); aw.lineTo(9.51, H); aw.lineTo(8.20, H); aw.lineTo(8.20, 0); return aw;
+}
+function archBand(w) { // U-shaped strip of width w tracing the arch outline
+  const { x0, x1, spring } = ARCH, r = (x1 - x0) / 2, cx = (x0 + x1) / 2, s = new THREE.Shape();
+  s.moveTo(x0 - w, 0); s.lineTo(x0 - w, spring); s.absarc(cx, spring, r + w, Math.PI, 0, true); s.lineTo(x1 + w, 0);
+  s.lineTo(x1, 0); s.lineTo(x1, spring); s.absarc(cx, spring, r, 0, Math.PI, false); s.lineTo(x0, 0); s.lineTo(x0 - w, 0); return s;
 }
 function openFrameX(a0, a1, c0, c1, mat) { // doorless opening, lined and cased up to the ceiling
   boxW(a0, a0 + 0.018, 0, H, c0 - 0.004, c1 + 0.004, mat); boxW(a1 - 0.018, a1, 0, H, c0 - 0.004, c1 + 0.004, mat);
@@ -1169,6 +1253,114 @@ function buildEntry() {
   mesh(RB(0.88, 0.012, 0.55, 0.004), SL.throwF, 6.46, 0.01, -2.05, { cast: false });
   under(group(5.53, 0.52, -0.92), () => { mesh(LATHE([[0, 0], [0.09, 0], [0.11, 0.05], [0.1, 0.06], [0, 0.01]], 24), SL.ceramic); });
 }
+function buildMineBath() {
+  P = MINE; FURN_COL = 'mine'; const M = MM, F = { cast: false };
+  const { x0: a0, x1: a1, spring } = ARCH, ar = (a1 - a0) / 2, acx = (a0 + a1) / 2;
+  const ext = (shape, depth, z0, mat) => { const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 32 }); g.translate(0, 0, z0); projUV(g); return mesh(g, mat, 0, 0, 0, F); };
+
+  // sink + toilet area: microcement walls, floor and ceiling
+  boxW(7.108, 9.192, 0, H, -2.392, -2.389, M.mc, F);    // vanity wall
+  boxW(9.189, 9.192, 0, H, -2.389, -1.792, M.mc, F);    // vent shaft side
+  boxW(9.192, 9.502, 0, H, -1.792, -1.789, M.mc, F);
+  boxW(9.499, 9.502, 0, H, -1.789, -0.550, M.mc, F);    // toilet wall above the boxing
+  boxW(7.108, 7.111, 0, H, -2.389, -1.45, M.mc, F);     // door-side wall
+  boxW(7.10, 8.208, 0, H, -0.550, -0.546, M.mc, F);     // column face beside the arch
+  boxW(7.00, 9.502, 0.004, 0.007, -2.392, -0.546, M.mcFloor, F);
+  boxW(7.10, 9.51, H - 0.004, H, -2.40, 0.90, M.mc, { root: MINE_CEIL, cast: false });
+
+  // arch wall: microcement outside, checkered reveal, light blue tiles inside
+  ext(archShape(), 0.012, -0.550, M.mc);
+  boxW(a0, a0 + 0.004, 0, spring, -0.556, -0.434, M.archChk);
+  boxW(a1 - 0.004, a1, 0, spring, -0.556, -0.434, M.archChk);
+  { const r = ar - 0.004, g = new THREE.CylinderGeometry(r, r, 0.122, 32, 1, true, Math.PI / 2, Math.PI);
+    g.rotateX(Math.PI / 2); g.translate(acx, spring, -0.495); const uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, -0.495 + (uv.getY(i) - 0.5) * 0.122, uv.getX(i) * Math.PI * r); // u = depth (z), as on the jambs
+    mesh(g, M.archChkIn, 0, 0, 0, F); }
+  ext(archShape(), 0.004, -0.438, M.shower);
+
+  // shower: dusty rose tiles, mosaic floor, linear drain; niche bench + stone shelves kept
+  boxW(9.499, 9.502, 0, H, -0.434, 0.889, M.shower, F);
+  boxW(7.708, 9.499, 0, H, 0.889, 0.892, M.shower, F);
+  boxW(8.208, 8.211, 0, H, -0.434, 0.308, M.shower, F);
+  boxW(7.708, 8.208, 0.45, H, 0.308, 0.311, M.shower, F);
+  boxW(7.708, 7.711, 0.45, H, 0.311, 0.889, M.shower, F);
+  boxW(7.711, 8.205, 0, 0.455, 0.311, 0.889, M.shower);
+  for (const y of [1.40, 1.80]) boxW(7.711, 8.21, y - 0.005, y + 0.055, 0.311, 0.889, M.shower);
+  boxW(a0, a1, 0.004, 0.007, -0.556, -0.434, M.mosaic, F);
+  boxW(8.208, 9.499, 0.004, 0.007, -0.434, 0.889, M.mosaic, F);
+  boxW(8.30, 9.40, 0.007, 0.0085, 0.80, 0.86, M.steel, F); boxW(8.32, 9.38, 0.0085, 0.009, 0.826, 0.834, MAT.black, F);
+  // ceiling rain shower + handheld on a slide rail + mixer, brushed steel
+  mesh(CYL(0.01, 0.01, 0.22, 8), M.steel, 8.86, H - 0.11, 0.30);
+  mesh(CYL(0.15, 0.15, 0.012, 40), M.steel, 8.86, H - 0.226, 0.30);
+  mesh(CYL(0.011, 0.011, 0.95, 10), M.steel, 9.455, 1.45, 0.42);
+  for (const y of [0.98, 1.92]) mesh(B(0.045, 0.02, 0.02), M.steel, 9.48, y, 0.42);
+  mesh(CYL(0.013, 0.011, 0.20, 12), M.steel, 9.43, 1.62, 0.42, { rz: 0.5 });
+  mesh(CYL(0.034, 0.028, 0.03, 20), M.steel, 9.38, 1.71, 0.42, { rz: 0.5 });
+  mesh(TUBE([[9.478, 1.535, 0.42], [9.44, 1.05, 0.46], [9.46, 0.92, 0.56], [9.475, 1.0, 0.65]], 0.006, 24), M.steel);
+  mesh(CYL(0.07, 0.07, 0.012, 32), M.steel, 9.493, 1.05, 0.65, { rz: Math.PI / 2 });
+  mesh(B(0.07, 0.016, 0.018), M.steel, 9.46, 1.05, 0.65);
+  for (const [z, h, c] of [[0.42, 0.21, '#efe8de'], [0.52, 0.17, '#5b4a3c'], [0.62, 0.22, '#efe8de']]) mesh(LATHE([[0, 0], [0.032, 0], [0.034, h * 0.8], [0.016, h * 0.88], [0.012, h], [0, h]], 18), std({ color: c, roughness: 0.3 }), 7.94, 1.455, z);
+
+  // vanity: floating smoked oak, 2 centre drawers, side doors with round finger holes
+  const V = M.oakVanity, y0 = 0.007;
+  boxW(7.111, 7.88, y0, 0.82, -2.389, -1.91, V); boxW(8.42, 9.189, y0, 0.82, -2.389, -1.91, V);
+  boxW(7.88, 8.42, y0, 0.70, -2.389, -1.91, V);                                         // lower under the basin
+  boxW(7.88, 8.42, 0.70, 0.82, -1.93, -1.91, V); boxW(7.88, 8.42, 0.70, 0.82, -2.389, -2.32, V);
+  for (const x of [7.75, 8.55]) boxW(x - 0.0015, x + 0.0015, y0, 0.82, -1.911, -1.906, MAT.black, F);
+  boxW(7.75, 8.55, 0.4135, 0.4165, -1.911, -1.906, MAT.black, F);
+  for (const x of [7.68, 8.62]) mesh(CYL(0.022, 0.022, 0.004, 24), MAT.black, x, 0.74, -1.9085, { rx: Math.PI / 2, cast: false });
+  // microcement countertop, edge to edge, with one basin moulded into it
+  { const s = new THREE.Shape(); s.moveTo(7.108, -2.392); s.lineTo(9.192, -2.392); s.lineTo(9.192, -1.89); s.lineTo(7.108, -1.89); s.lineTo(7.108, -2.392);
+    const hole = new THREE.Path(); hole.absellipse(8.15, -2.14, 0.25, 0.16, 0, Math.PI * 2, true); s.holes.push(hole);
+    const g = new THREE.ExtrudeGeometry(s, { depth: 0.05, bevelEnabled: false, curveSegments: 40 }); g.rotateX(Math.PI / 2); g.translate(0, 0.87, 0); projUV(g); mesh(g, M.mc);
+    const bowl = LATHE([[1, 0], [0.97, -0.25], [0.86, -0.6], [0.56, -0.88], [0.2, -1], [0, -1]], 48); bowl.scale(0.25, 0.14, 0.16); bowl.translate(8.15, 0.87, -2.14);
+    mesh(bowl, M.mcBasin, 0, 0, 0, F); mesh(CYL(0.024, 0.024, 0.004, 24), M.steel, 8.15, 0.732, -2.14, F); }
+  mesh(CYL(0.032, 0.032, 0.01, 32), M.steel, 8.15, 1.04, -2.384, { rx: Math.PI / 2 });                 // wall-mounted spout
+  mesh(TUBE([[8.15, 1.04, -2.38], [8.15, 1.04, -2.24], [8.15, 1.025, -2.205], [8.15, 0.995, -2.195]], 0.012, 20), M.steel);
+  mesh(CYL(0.03, 0.03, 0.01, 32), M.steel, 8.36, 1.04, -2.384, { rx: Math.PI / 2 });                  // lever mixer beside it
+  mesh(CYL(0.012, 0.012, 0.03, 16), M.steel, 8.36, 1.04, -2.366, { rx: Math.PI / 2 });
+  mesh(B(0.012, 0.012, 0.08), M.steel, 8.36, 1.04, -2.33, { rx: -0.25 });
+  mesh(RB(0.07, 0.05, 0.05, 0.02), MAT.porcelain, 7.40, 0.895, -2.30); mesh(LATHE([[0, 0], [0.03, 0], [0.032, 0.13], [0.012, 0.15], [0.01, 0.18], [0, 0.18]], 18), std({ color: '#3a2f28', roughness: 0.2 }), 7.52, 0.87, -2.32);
+  // one-piece mirror, counter to 2.1 m, with a hidden LED halo
+  mesh(new THREE.PlaneGeometry(2.36, 1.48), M.halo, 8.15, 1.76, -2.387, F);
+  boxW(7.12, 9.18, 1.17, 2.35, -2.380, -2.372, MAT.alu, F);
+  { const mr = new Reflector(new THREE.PlaneGeometry(2.06, 1.18), { textureWidth: 1024, textureHeight: 588, color: 0xc9cccd, clipBias: 0.003 });
+    mr.position.set(8.15, 1.76, -2.371); mr.userData.keep = true; P.add(mr); }
+  for (const [x, ry] of [[9.191, -Math.PI / 2], [7.111, Math.PI / 2]]) under(group(x, 1.10, -2.10, ry), () => { // round ceramic socket
+    mesh(CYL(0.042, 0.043, 0.012, 40), M.ceramic, 0, 0, 0.006, { rx: Math.PI / 2, cast: false });
+    mesh(CYL(0.027, 0.027, 0.006, 32), M.ceramicIn, 0, 0, 0.012, { rx: Math.PI / 2, cast: false });
+    for (const sx of [-1, 1]) mesh(CYL(0.0035, 0.0035, 0.002, 8), MAT.black, sx * 0.0095, 0, 0.0155, { rx: Math.PI / 2, cast: false });
+  });
+  { const xr = 7.165, zA = -2.30, zB = -1.90; // ladder towel radiator, brushed steel
+    for (const z of [zA, zB]) { mesh(CYL(0.013, 0.013, 0.82, 12), M.steel, xr, 1.71, z); for (const y of [1.38, 2.04]) mesh(CYL(0.008, 0.008, 0.055, 8), M.steel, 7.138, y, z, { rz: Math.PI / 2 }); }
+    for (let y = 1.34; y <= 2.09; y += 0.075) mesh(CYL(0.009, 0.009, zB - zA, 10), M.steel, xr, y, (zA + zB) / 2, { rx: Math.PI / 2 });
+    mesh(RB(0.03, 0.30, 0.30, 0.012), M.towel, xr + 0.02, 1.68, -2.10); mesh(RB(0.03, 0.22, 0.30, 0.012), M.towel, xr - 0.015, 1.72, -2.10); }
+  col(7.10, 9.20, -2.40, -1.88);
+
+  // toilet wall: smoked oak boxing across the wall, shelf on top, wall-hung WC, flush plate, hygienic shower
+  boxW(9.189, 9.499, 0, 1.15, -1.789, -0.550, M.oak);   // front on the shaft line, shelf on top
+  col(9.18, 9.51, -1.80, -0.55);
+  mesh(RB(0.53, 0.22, 0.36, 0.07), MAT.porcelain, 8.924, 0.29, -1.20);
+  mesh(RB(0.52, 0.03, 0.36, 0.06), MAT.porcelain, 8.929, 0.415, -1.20);
+  boxW(9.183, 9.189, 0.86, 1.00, -1.31, -1.09, M.steel); boxW(9.181, 9.183, 0.90, 0.96, -1.205, -1.195, MAT.black, F);
+  col(8.64, 9.51, -1.42, -0.98);
+  mesh(CYL(0.02, 0.02, 0.03, 16), M.steel, 9.174, 0.78, -1.62, { rz: Math.PI / 2 });
+  mesh(B(0.04, 0.014, 0.05), M.steel, 9.169, 0.86, -1.62);
+  mesh(CYL(0.012, 0.016, 0.14, 12), M.steel, 9.154, 0.90, -1.62, { rx: 0.15 });
+  mesh(TUBE([[9.154, 0.83, -1.61], [9.139, 0.55, -1.58], [9.159, 0.48, -1.64], [9.174, 0.76, -1.635]], 0.005, 24), M.steel);
+  for (const [z, h, r, c] of [[-0.75, 0.13, 0.04, '#ece6dc'], [-0.86, 0.09, 0.032, '#5b3b22'], [-1.58, 0.10, 0.016, '#2a2522'], [-1.64, 0.10, 0.016, '#2a2522'], [-1.72, 0.15, 0.038, '#1f1d1c']])
+    mesh(CYL(r, r, h, 20), std({ color: c, roughness: 0.3 }), 9.34, 1.15 + h / 2, z);
+
+  // towels: two hooks beside the arch, a towel bar by the door
+  for (const [x, w] of [[8.13, 0.14], [9.385, 0.16]]) { // left hook on the column face, clear of the opened door
+    mesh(CYL(0.008, 0.008, 0.05, 10), M.steel, x, 1.72, -0.58, { rx: Math.PI / 2 });
+    mesh(RB(w, 0.42, 0.035, 0.012), M.towel, x, 1.50, -0.585);
+  }
+  mesh(CYL(0.009, 0.009, 0.34, 10), M.steel, 7.17, 1.05, -1.68, { rx: Math.PI / 2 });
+  for (const z of [-1.84, -1.52]) mesh(CYL(0.007, 0.007, 0.06, 8), M.steel, 7.14, 1.05, z, { rz: Math.PI / 2 });
+  mesh(RB(0.035, 0.46, 0.28, 0.012), M.towel, 7.17, 0.83, -1.68);
+  FURN_COL = false; P = G;
+}
 function buildBathroom() {
   P = FURN;
   // vanity
@@ -1194,7 +1386,7 @@ function buildBathroom() {
   mesh(CYL(0.04, 0.04, 0.03, 20), SL.metal, 8.85, 1.10, 0.885, { rx: Math.PI / 2 });
   mesh(CYL(0.011, 0.011, 0.10, 10), SL.metal, 8.85, 1.10, 0.84, { rx: Math.PI / 2, rz: 0 });
   // bottles on the shower niche shelf, folded towel on the bench outside the spray
-  for (const [x, z, h, c] of [[7.82, 0.44, 0.21, 0xe9e4da], [7.92, 0.52, 0.17, 0x6b5a4a], [8.04, 0.45, 0.23, 0xe9e4da]]) mesh(LATHE([[0, 0], [0.032, 0], [0.034, h * 0.8], [0.016, h * 0.88], [0.012, h], [0, h]], 18), std({ color: c, roughness: 0.3 }), x, 1.08, z);
+  for (const [x, z, h, c] of [[7.82, 0.44, 0.21, 0xe9e4da], [7.92, 0.52, 0.17, 0x6b5a4a], [8.04, 0.45, 0.23, 0xe9e4da]]) mesh(LATHE([[0, 0], [0.032, 0], [0.034, h * 0.8], [0.016, h * 0.88], [0.012, h], [0, h]], 18), std({ color: c, roughness: 0.3 }), x, 1.45, z);
   mesh(RB(0.36, 0.08, 0.26, 0.03), SL.linen, 7.95, 0.49, 0.78);
   mesh(RB(0.80, 0.012, 0.50, 0.005), SL.linen, 8.10, 0.008, -1.60, { cast: false });
 }
@@ -1319,7 +1511,7 @@ function ceilingDisc(x, z, always = false, r = 0.10) { mesh(CYL(r, r, 0.03, 32),
 function addLamp(x, y, z, I, always = 0, empty = null) { const l = new THREE.PointLight(0xffc890, 0, 0, 2); l.position.set(x, y, z); scene.add(l); LAMPS.push({ l, I, always, pf: [x, y, z], pe: empty ? empty.slice(0, 3) : [x, y, z], Ie: empty ? empty[3] : I }); }
 function buildLights() {
   for (const [x, z] of [[1.00, 0.95], [2.30, 0.95], [1.60, 3.50], [1.60, 6.20], [4.60, 1.40], [5.90, 1.40], [6.70, 2.60], [4.80, 4.50], [8.40, 3.60], [1.55, 2.10]]) ceilingDisc(x, z);
-  for (const [x, z] of [[6.40, -1.90], [6.40, -0.70], [8.30, -1.20], [9.25, 0.25], [8.60, 2.20], [5.00, -3.50], [8.00, -3.50]]) ceilingDisc(x, z, true);
+  for (const [x, z] of [[6.40, -1.90], [6.40, -0.70], [8.30, -1.45], [8.86, 0.23], [8.60, 2.20], [5.00, -3.50], [8.00, -3.50]]) ceilingDisc(x, z, true);
   mesh(B(0.25, 0.01, 0.25), MAT.white, 8.95, H - 0.005, -1.20, { parent: CEIL, cast: false });
   addLamp(1.60, 2.55, 5.20, 3.6, 0, [1.60, 2.55, 5.90, 3.6]);    // living
   addLamp(0.50, 1.05, 4.02, 1.3, 0, [1.60, 2.55, 3.50, 2.4]);    // living table lamp
@@ -1327,7 +1519,8 @@ function buildLights() {
   addLamp(1.90, 1.38, 0.35, 1.6, 0, [1.70, 2.55, 0.95, 2.2]);    // kitchen under-cabinet
   addLamp(5.20, 2.55, 1.80, 3.0);        // hall
   addLamp(6.40, 2.55, -1.20, 2.6, 0.85); // entry (windowless: on in daytime too)
-  addLamp(8.40, 2.55, -1.00, 3.0, 0.85); // bathroom (windowless)
+  addLamp(8.30, 2.55, -1.45, 2.6, 0.85); // bathroom, sink + toilet area (windowless)
+  addLamp(8.86, 2.50, 0.23, 1.6, 0.85);  // shower
   addLamp(5.40, 1.60, 5.55, 2.0, 0, [4.80, 2.55, 4.90, 3.2]);    // bedroom 1
   addLamp(8.60, 1.60, 5.20, 2.0, 0, [8.40, 2.55, 4.40, 3.2]);    // bedroom 2
   addLamp(8.60, 2.50, 2.20, 2.0, 0.7);                           // walk-in closet (no window: on in daytime too)
@@ -1471,7 +1664,7 @@ function applyTime(t) {
   DOLL_BG.copy(B_DAY).lerp(B_GOLD, gold * day).lerp(B_NIGHT, night); if (mode === 'doll') scene.background = DOLL_BG;
   renderer.toneMappingExposure = lerp(lerp(1.0, 1.1, gold * day), 1.08, night);
   scene.fog.color.copy(F_DAY).lerp(F_GOLD, gold * day).lerp(F_NIGHT, night);
-  for (const L of LAMPS) L.l.intensity = (emptyMode ? L.Ie : L.I) * Math.max(night, L.always);
+  for (const L of LAMPS) L.l.intensity = (shell() ? L.Ie : L.I) * Math.max(night, L.always);
   SL.shade.emissiveIntensity = 0.55 * night; MAT.bulb.emissiveIntensity = 4 * night; MAT.led.emissiveIntensity = 2.2 * night;
   MAT.ceilLight.emissiveIntensity = 1.8 * night; MAT.flame.emissiveIntensity = 5 * night;
   if (cityMat) cityMat.emissiveIntensity = 1.6 * night;
@@ -1492,7 +1685,7 @@ const PR = 0.23;
 function resolve(px, pz) {
   for (let it = 0; it < 3; it++) {
     for (const [x0, x1, z0, z1, f] of COL) {
-      if (f && emptyMode) continue;
+      if (!colOn(f)) continue;
       const cx = clamp(px, x0, x1), cz = clamp(pz, z0, z1); const dx = px - cx, dz = pz - cz, d2 = dx * dx + dz * dz;
       if (d2 >= PR * PR) continue;
       if (d2 > 1e-10) { const d = Math.sqrt(d2); px = cx + dx / d * PR; pz = cz + dz / d * PR; }
@@ -1513,7 +1706,7 @@ function pushRect(px, pz, x0, x1, z0, z1) {
   if (d2 < PR * PR && d2 > 1e-10) { const d = Math.sqrt(d2); return [cx + dx / d * PR, cz + dz / d * PR]; }
   return [px, pz];
 }
-function insideCollider(x, z) { return COL.some(([x0, x1, z0, z1, f]) => !(f && emptyMode) && x > x0 - PR && x < x1 + PR && z > z0 - PR && z < z1 + PR); }
+function insideCollider(x, z) { return COL.some(([x0, x1, z0, z1, f]) => colOn(f) && x > x0 - PR && x < x1 + PR && z > z0 - PR && z < z1 + PR); }
 
 canvas.addEventListener('click', () => { if (mode === 'walk' && started && !tween && canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } });
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; $('cross').style.opacity = locked ? 1 : 0; });
@@ -1529,7 +1722,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE') useDoor();
   if (e.code === 'KeyV') toggleView();
   if (e.code === 'KeyF') setEmpty(!emptyMode);
-  if (e.code === 'Digit1') setStyle('modern'); if (e.code === 'Digit2') setStyle('scandi'); if (e.code === 'Digit3') setStyle('lux');
+  if (e.code === 'Digit1') setStyle('modern'); if (e.code === 'Digit2') setStyle('scandi'); if (e.code === 'Digit3') setStyle('lux'); if (e.code === 'Digit4') setStyle('mine');
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
@@ -1578,12 +1771,14 @@ const walkQuat = () => new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch
 let showCeil = true; const ROOTS = {};
 function updateVis() {
   if (!ROOTS.furn) return;
-  ROOTS.ceil.visible = showCeil; ROOTS.ctx.visible = showCeil; ROOTS.furn.visible = !emptyMode; ROOTS.furnCeil.visible = !emptyMode && showCeil;
+  ROOTS.ceil.visible = showCeil; ROOTS.ctx.visible = showCeil; const mine = currentStyle === 'mine';
+  ROOTS.furn.visible = !emptyMode && !mine; ROOTS.furnCeil.visible = !emptyMode && !mine && showCeil;
+  ROOTS.mine.visible = !emptyMode && mine; ROOTS.mineCeil.visible = !emptyMode && mine && showCeil;
   sun.shadow.needsUpdate = true;
 }
 let pendingSwap = null;
 function applyFinishes() {
-  if (emptyMode) {
+  if (shell()) {
     styleAnim = null;
     for (const [slot, sp] of Object.entries(RAW)) { const m = SL[slot]; m.color.set(sp.c); m.roughness = sp.r; m.metalness = 0; m.map = TEX[sp.map]; if (m.bumpMap) m.bumpMap = TEX[sp.map]; }
     SL.floor.clearcoat = 0.001; // stays > 0 so the shader doesn't recompile
@@ -1594,12 +1789,15 @@ function applyFinishes() {
     setStyle(currentStyle, true);
   }
 }
+function refreshMode() {
+  updateVis(); applyFinishes();
+  for (const L of LAMPS) L.l.position.fromArray(shell() ? L.pe : L.pf);
+  applyTime(timeT);
+}
 function setEmpty(v) {
   if (!started || v === emptyMode) return;
   pendingSwap = () => {
-    emptyMode = v; updateVis(); applyFinishes();
-    for (const L of LAMPS) L.l.position.fromArray(emptyMode ? L.pe : L.pf);
-    applyTime(timeT); $('emptyBtn').classList.toggle('on', v);
+    emptyMode = v; refreshMode(); $('emptyBtn').classList.toggle('on', v);
     toast(v ? 'Empty house: bare plaster, cement screed, doors, radiators, sockets and switches' : 'Finishes and furniture are back');
   };
 }
@@ -1730,23 +1928,24 @@ async function init() {
   TEX.plankScandi = plankTex(3.0, 12, 1.5, 23); await status('Laying the chevron…', 0.25);
   TEX.chevron = chevronTex(); await status('Cutting stone and weaving fabric…', 0.38);
   TEX.grain = grainTex(); TEX.marble = marbleTex(); TEX.plaster = plasterTex(); TEX.lacquer = lacquerTex();
-  TEX.fabric = fabricTex(); TEX.knit = knitTex(); TEX.tiles = tileTex(); TEX.flutes = fluteTex(); TEX.rawPlaster = rawPlasterTex(); TEX.screed = screedTex(); TEX.plaque = texFrom(plaqueCanvas());
+  TEX.fabric = fabricTex(); TEX.knit = knitTex(); TEX.tiles = tileTex(); TEX.flutes = fluteTex(); TEX.rawPlaster = rawPlasterTex(); TEX.screed = screedTex(); TEX.micro = microTex(); [TEX.strip, TEX.stripBump] = stripTiles(); TEX.mosaic = mosaicTex(); TEX.checker = checkerTex(); { const s = 0.122 / 3; TEX.archChk = checkerTex(s, 0.001); TEX.archChk.offset.set(0.556 / (4 * s) % 1, 0); } TEX.halo = glowTex(2.36, 1.48, 2.06, 1.18, 0.05); TEX.plaque = texFrom(plaqueCanvas());
   await status('Hanging the art…', 0.5);
   for (const st of ['modern', 'scandi', 'lux']) {
     for (let v = 0; v < 3; v++) { const t = texFrom(rugCanvas(st, v)); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; TEX[`rug_${st}_${v}`] = t; }
     ART_SIZES.forEach(([w, h], i) => { const t = texFrom(artCanvas(st, i, w, h)); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; TEX[`art_${st}_${i}`] = t; });
   }
   await status('Building walls to the plan…', 0.6);
-  buildMaterials(); MAT.grille = MAT.alu;
+  buildMaterials(); MAT.grille = MAT.alu; buildMineMaterials();
   buildArchitecture(); buildContext();
   await status('Furnishing the rooms…', 0.7);
   FURN_COL = true;
   buildKitchen(); buildDining(); buildLiving(); buildHall(); buildEntry(); buildBathroom(); buildBedroom1(); buildBedroom2(); buildTerrace();
   FURN_COL = false;
+  buildMineBath();
   buildLights(); finishFoliage(); buildDoors(); buildWorld();
   await status('Optimising geometry…', 0.8);
   scene.add(mergeGroup(G));
-  Object.assign(ROOTS, { ceil: mergeGroup(CEIL), ctx: mergeGroup(CTX), furn: mergeGroup(FURN), furnCeil: mergeGroup(FURN_CEIL) });
+  Object.assign(ROOTS, { ceil: mergeGroup(CEIL), ctx: mergeGroup(CTX), furn: mergeGroup(FURN), furnCeil: mergeGroup(FURN_CEIL), mine: mergeGroup(MINE), mineCeil: mergeGroup(MINE_CEIL) });
   for (const r of Object.values(ROOTS)) scene.add(r); updateVis();
   setStyle('lux', true);
   const pmrem = new THREE.PMREMGenerator(renderer); scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
