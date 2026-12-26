@@ -684,7 +684,24 @@ function buildMineMaterials() {
     haloV: new THREE.MeshBasicMaterial({ color: 0xffd6ac, alphaMap: TEX.haloV, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending }),
     haloRound: new THREE.MeshBasicMaterial({ color: 0xffd6ac, alphaMap: TEX.haloRound, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending }),
   });
-  MM.walnutL = MM.walnut.clone();
+  MIRROR.rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }); MIRROR.cam = new THREE.CubeCamera(0.05, 40, MIRROR.rt); MIRROR.cam.position.set(0.45, 1.95, 5.74); scene.add(MIRROR.cam);
+  MM.convex = std({ color: 0xe4e6e8, metalness: 1, roughness: 0.03, envMap: MIRROR.rt.texture });
+  MM.walnutL = MM.walnut.clone(); MM.walnutU = MM.walnut.clone();
+  MM.splashTile = std({ color: '#e8c9c9', map: texFrom(pixelCanvas(512, (u, v, o) => { // 10 x 10 cm glazed tiles, thin pale grout
+    const N = 8, fx = u * N, fy = v * N, i = Math.floor(fx), j = Math.floor(fy), e = Math.min(fx - i, 1 - fx + i, fy - j, 1 - fy + j) * 0.10;
+    const L = e < 0.0014 ? 0.82 : (0.96 + 0.05 * hash2(i + 0.3, j + 7.1)) * (e < 0.004 ? 0.97 : 1); o[0] = o[1] = o[2] = L; }), { rep: 1 / 0.8 }), roughness: 0.18 }); MM.rugL = std({ color: '#e5e3da', map: TEX.carpet, bumpMap: TEX.carpet, bumpScale: 0.6, roughness: 1 });
+  { const caneTex = texFrom(pixelCanvas(256, (u, v, o) => { // Viennese cane: strands across, down and on both diagonals, octagonal holes
+      const P = 4, f = (t) => Math.abs(((t * P) % 1 + 1) % 1 - 0.5) * 2, st = (t, w) => smooth(1 - w - 0.08, 1 - w, 1 - f(t));
+      const s1 = st(u, 0.22), s2 = st(v, 0.22), s3 = st((u + v) / 2 * 1.0 + 0.25, 0.16), s4 = st((u - v) / 2 + 0.25, 0.16), m = Math.max(s1, s2, s3 * 0.9, s4 * 0.9);
+      const L = 0.16 + 0.84 * m * (0.92 + 0.08 * fbm(u * 16, v * 16, 16, 16, 2)); o[0] = 0.86 * L; o[1] = 0.66 * L; o[2] = 0.40 * L; }), { rep: 1 / 0.05 });
+    MM.cane = std({ color: '#ffe2b0', map: caneTex, roughness: 0.75 }); MM.caneDoor = std({ map: caneTex, roughness: 0.75 }); MM.caneDoor.visible = false; MM.caneRing = MM.walnut.clone(); MM.caneRing.visible = false; } // console and the two wall cabinets each get their own finish
+  Object.assign(MM, {
+    navyWool: std({ color: '#4a566f', map: TEX.fabric, roughness: 0.97 }),
+    boucleBlue: std({ color: '#bccfe1', map: TEX.knit, bumpMap: TEX.knit, bumpScale: 0.9, roughness: 1 }),
+    throwPink: std({ color: '#c98f86', map: TEX.knit, roughness: 0.95 }),
+    brownVelvet: std({ color: '#5a2a20', map: TEX.fabric, roughness: 0.8 }), plumVelvet: std({ color: '#6e2c2c', map: TEX.fabric, roughness: 0.8 }),
+    pillowCream: std({ color: '#f1ece2', map: TEX.fabric, roughness: 0.95 }), pillowInk: std({ color: '#1e1c1b', roughness: 0.9 }),
+  });
   MM.paintIn = MM.paint.clone(); MM.paintIn.side = THREE.DoubleSide; MM.paintK = MM.paint.clone(); MM.steelK = MM.steel.clone();
 }
 let styleAnim = null; let currentStyle = 'lux';
@@ -750,7 +767,7 @@ const KDYN = new THREE.Group(); scene.add(KDYN); // kitchen doors and drawers th
 const KITCHEN = { parts: [], open: false };
 scene.add(DYN);
 let P = G;
-let emptyMode = false, FURN_COL = false, dineLayout = 0;
+let emptyMode = false, FURN_COL = false, dineLayout = 1; // only the light-blue round table is kept
 const LAYSEL = { sofa: 0, cof: 0 }, LAYSETS = { sofa: [], cof: [] }; // living-room furniture sets you can swap
 const shell = () => emptyMode || currentStyle === 'mine'; // rooms shown as the bare builder's shell
 const colOn = (f) => !f || (!emptyMode && (f.includes(':') ? currentStyle === 'mine' && LAYSEL[f.split(':')[0]] === +f.split(':')[1] : f[0] === 'd' ? currentStyle === 'mine' && f === 'd' + dineLayout : (f === 'mine') === (currentStyle === 'mine')));
@@ -791,8 +808,8 @@ function mergeGroup(src) {
 
 /* ---------------- collision ---------------- */
 const COL = [];           // static rects [x0,x1,z0,z1]
-let COL_DZ = 0; // lets a furniture set be built in place and then slid along z
-const col = (x0, x1, z0, z1) => COL.push([x0, x1, z0 + COL_DZ, z1 + COL_DZ, FURN_COL]);
+let COL_DZ = 0, COL_DX = 0; // lets a furniture set be built in place and then slid
+const col = (x0, x1, z0, z1) => COL.push([x0 + COL_DX, x1 + COL_DX, z0 + COL_DZ, z1 + COL_DZ, FURN_COL]);
 
 /* =====================================================================
    ARCHITECTURE
@@ -899,8 +916,8 @@ function buildArchitecture() {
 
   // radiators (positions from the heating drawing)
   // (last argument: the finish-picker group whose panel restyles it)
-  radiator('x', 0.0, 2.85, 3.35, 'living');     // living/dining, west wall
-  radiator('x-', 3.204, 6.70, 7.20, 'living');  // living, on the bedroom-1 wall by the window
+  radiator('x', 0.0, 3.55, 4.05, 'living');     // living, west wall, just before the sofa
+  radiator('z-', 7.297, 2.84, 3.12, 'living');  // living, on the corner column's face beside the window (slim: 6 sections)
   radiator('x-', 7.0, 1.30, 1.82, 'kitchen');   // hall, on the bedroom-2 wall
   radiator('z-', 7.30, 3.54, 4.07, 'bed1');     // bedroom 1, in front of the outdoor-unit niche
   radiator('x-', 6.304, 6.95, 7.46, 'bed1');    // bedroom 1 east wall
@@ -922,7 +939,7 @@ function buildArchitecture() {
   boxW(5.42, 5.72, 1.30, 1.70, -2.40, -2.386, MAT.panel); boxW(5.68, 5.69, 1.47, 1.53, -2.386, -2.380, MAT.alu);
 
   // sockets and switches, positions and heights from the electrical sheet
-  for (const d of DEVICES) wallDevice(...d);
+  { const P0 = P; P = DEV_RAW; for (const d of DEVICES) wallDevice(...d); P = P0; } // shown in the empty house; Vatobella has ceramic ones
 }
 const CA = { x0: 8.17, x1: 8.84, s: 2.10, cx: 8.505, r: 0.335 }; // closet arch
 const ARCH = { x0: 8.393, x1: 9.193, spring: 2.10 }; // right reveal face lines up with the vent shaft and toilet boxing
@@ -1005,7 +1022,10 @@ function frameAlongZ(a0, a1, c0, c1, h, mat) {
   boxW(c0 - 0.004, c1 + 0.004, 0, h, a0, a0 + 0.018, mat); boxW(c0 - 0.004, c1 + 0.004, 0, h, a1 - 0.018, a1, mat); boxW(c0 - 0.004, c1 + 0.004, h - 0.018, h, a0, a1, mat);
   for (const [x0, x1] of [[c0 - 0.012, c0], [c1 + 0.008, c1 + 0.02]]) { boxW(x0, x1, 0, h + 0.06, a0 - 0.06, a0, mat); boxW(x0, x1, 0, h + 0.06, a1, a1 + 0.06, mat); boxW(x0, x1, h, h + 0.06, a0 - 0.06, a1 + 0.06, mat); }
 }
-const RADS = [], RADM = {}, RAD_RAW = new THREE.Group(); // radiators: the builder's low panels (empty house) and per-room Vatobella versions
+const SPLASH = {}, KWALL = {}; let KLAYOUT = 0; // KLAYOUT 0: hood cabinet + twin, 1: plastered hood with an open wall // kitchen backsplash variants (steel, tile); the chosen one is visible
+const MIRROR = { t: 9 }; // the convex mirror's cube camera, refreshed every couple of seconds near the living room
+const RADS = [], RADM = {}, RAD_RAW = new THREE.Group(), DEV_RAW = new THREE.Group(), SWM = {};
+const swm = (gid) => SWM[gid] ??= phys({ color: gid === 'bath' ? '#a9cbe0' : '#efe8da', roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.2 }); // radiators: the builder's low panels (empty house) and per-room Vatobella versions
 function radiator(side, wx, z0, z1, gid) { RADS.push({ side, wx, z0, z1, gid }); const P0 = P; P = RAD_RAW; radiatorPanel(side, wx, z0, z1, MAT.white); P = P0; }
 function radiatorPanel(side, wx, z0, z1, mat) {
   const d = 0.07, gap = 0.04;
@@ -1043,6 +1063,27 @@ function radiatorStyled(r, style, m) {
       mesh(CYL(0.009, 0.009, y0 + 0.01, 10), MM.chrome, px, (y0 + 0.01) / 2, gap + 0.037);
       if (sx > 0) mesh(CYL(0.018, 0.018, 0.05, 16), MM.chrome, px, 0.09, gap + 0.037); }
   });
+}
+function buildDevices() { // round glossy ceramic switches and sockets (each room its own colour), same places as the electrical sheet
+  ROOTS.devRaw = mergeGroup(DEV_RAW); scene.add(ROOTS.devRaw);
+  const P0 = P; P = MINE;
+  const base = LATHE([[0, 0], [0.047, 0], [0.049, 0.003], [0.046, 0.008], [0.036, 0.010], [0.034, 0.014], [0, 0.014]], 40), ring = new THREE.TorusGeometry(0.025, 0.004, 8, 32);
+  const FACE = { '+z': [0, 0, 1], '-z': [0, 0, -1], '+x': [1, 0, 0], '-x': [-1, 0, 0] };
+  for (const [x, y, z, face, mods, stacked] of DEVICES) {
+    const f = FACE[face], r = roomAt(x + f[0] * 0.15, z + f[2] * 0.15), g0 = r && CHOOSERS.find((c) => c.rooms.includes(r.n)), m = swm(g0 ? g0.id : 'living');
+    under(group(x, y, z, { '+z': 0, '-z': Math.PI, '+x': Math.PI / 2, '-x': -Math.PI / 2 }[face]), () => {
+      const step = 0.105, span = (mods.length - 1) * step;
+      mods.forEach((md, i) => { const o = i * step - span / 2, mx = stacked ? 0 : o, my = stacked ? -o : 0;
+        mesh(base, m, mx, my, 0, { rx: Math.PI / 2, cast: false });
+        for (const sx of [-1, 1]) mesh(CYL(0.0032, 0.0032, 0.003, 10), MM.chrome, mx + sx * 0.026, my, 0.0115, { rx: Math.PI / 2, cast: false }); // screws
+        if (md === 'S') { mesh(ring, m, mx, my, 0.0145, { cast: false }); mesh(CYL(0.022, 0.022, 0.002, 28), MAT.black, mx, my, 0.0138, { rx: Math.PI / 2, cast: false });
+          for (const sx of [-1, 1]) mesh(CYL(0.0035, 0.0035, 0.002, 8), MM.chrome, mx + sx * 0.0095, my, 0.0152, { rx: Math.PI / 2, cast: false }); }
+        else if (md === 'T') boxW(mx - 0.012, mx + 0.012, my - 0.009, my + 0.009, 0.0138, 0.0152, MAT.black, { cast: false });
+        else for (let j = 0; j < (md === 'W2' ? 2 : 1); j++) mesh(RB(md === 'W2' ? 0.016 : 0.022, 0.030, 0.009, 0.003), m, mx + (md === 'W2' ? (j - 0.5) * 0.019 : 0), my, 0.0175, { cast: false });
+      });
+    });
+  }
+  P = P0;
 }
 function buildRadiators() {
   ROOTS.radRaw = mergeGroup(RAD_RAW); scene.add(ROOTS.radRaw);
@@ -1274,9 +1315,9 @@ function buildMineKitchen() { // Vatobella kitchen: fridge left, hood cabinet on
   const shelf = (x0, x1, y, z0 = 0.012, z1 = FZ - 0.02, In = C) => boxW(x0 + T, x1 - T, y, y + T, z0, z1, In);
   const part = (g, kind, amt, pos = null) => { const m = mergeGroup(g); if (pos) m.position.copy(pos); KDYN.add(m); KITCHEN.parts.push({ g: m, kind, amt, cur: 0, target: 0, delay: 0 }); return m; }; // one merged piece per door/drawer
   const inG = (g, fn) => { const P0 = P; P = g; fn(); P = P0; };
-  const door = (x0, x1, y0, y1, hinge, z = FZ, liner = null) => { // front pivots on its hinge edge
+  const door = (x0, x1, y0, y1, hinge, z = FZ, liner = null, mat = W) => { // front pivots on its hinge edge
     const px = hinge === 'L' ? x0 : x1, g = new THREE.Group();
-    inG(g, () => { boxW(x0 - px + 0.002, x1 - px - 0.002, y0 + 0.002, y1 - 0.002, 0, 0.02, W); liner && liner(x0 - px, x1 - px); });
+    inG(g, () => { boxW(x0 - px + 0.002, x1 - px - 0.002, y0 + 0.002, y1 - 0.002, 0, 0.02, mat); liner && liner(x0 - px, x1 - px); });
     return part(g, 'swing', hinge === 'L' ? -1.75 : 1.75, new THREE.Vector3(px, 0, z));
   };
   const drawer = (x0, x1, y0, y1, depth, fill) => { // front + light drawer box; slides out
@@ -1306,8 +1347,7 @@ function buildMineKitchen() { // Vatobella kitchen: fridge left, hood cabinet on
 
   // walls (warm limewash) and the open-plan floor (polished concrete)
   boxW(0.40, 5.31, 0, H, 0, 0.003, M.paintK, F);
-  boxW(0, 3.21, 0, 0.003, 0.30, 7.80, M.concrete, F); boxW(0.40, 3.21, 0, 0.003, 0, 0.30, M.concrete, F);
-  boxW(3.21, 7.60, 0, 0.003, 0, 3.10, M.concrete, F); boxW(5.31, 7.00, 0, 0.003, -2.40, 0, M.concrete, F);
+  // floors: see buildFloors()
   boxW(0, 5.31, 0, 0.10, 0.03, 0.56, W);                                                       // recessed walnut plinth
   col(0, 5.31, 0, 0.64);
 
@@ -1372,26 +1412,44 @@ function buildMineKitchen() { // Vatobella kitchen: fridge left, hood cabinet on
 
   // wall cabinets to the ceiling, 60 cm deep like the base; left hides the slide-out hood, right is storage; the shelf spans between
   const ub = 1.55, u0 = 1.00, u1 = 1.80, v0 = 2 * sc - u1, v1 = 2 * sc - u0;
-  carcass(u0, u1, ub, H, 0, FZ, ''); boxW(u0 + T, u1 - T, ub + T, ub + 0.30, 0.02, FZ - 0.03, S);   // hood unit
-  boxW(u0 + 0.05, u1 - 0.05, ub - 0.015, ub, FZ - 0.12, FZ + 0.02, S); boxW(u0 + 0.07, u1 - 0.07, ub - 0.002, ub, 0.04, FZ - 0.13, S, F); // visor + filter
-  carcass(v0, v1, ub, H, 0, FZ, '');
-  for (const [a, b, ys] of [[u0, u1, [2.10, 2.55]], [v0, v1, [1.95, 2.40]]]) {
-    for (const y of ys) { shelf(a, b, y); for (let x = a + 0.07; x < b - 0.05; x += 0.075) { const h = rr(0.08, 0.16); mesh(CYL(0.03, 0.03, h, 12), pick(jarMats), x, y + T + h / 2, rr(0.15, 0.40)); } }
-    door(a, (a + b) / 2, ub, H, 'L'); door((a + b) / 2, b, ub, H, 'R');
+  const P0w = P, UPPER = new THREE.Group(), nParts0 = KITCHEN.parts.length; P = UPPER; // wall-cabinet version, swappable with the plastered hood
+  const us = ub + (H - ub) * 2 / 3, LD = 0.35; // 2/3: shallow 35 cm cabinet with one door (hood on the left); 1/3: 60 cm deep small cabinet on top
+  carcass(u0, u1, ub, us, 0, LD, ''); boxW(u0 + T, u1 - T, ub + T, ub + 0.30, 0.02, LD - 0.03, S);   // slim pull-out hood unit
+  boxW(u0 + 0.05, u1 - 0.05, ub - 0.015, ub, LD - 0.12, LD + 0.02, S); boxW(u0 + 0.07, u1 - 0.07, ub - 0.002, ub, 0.04, LD - 0.13, S, F); // visor + filter
+  carcass(v0, v1, ub, us, 0, LD, '');
+  const caneDoor = (y0, y1) => (lx0, lx1) => { // cane webbing over the whole door inside a slim moulded frame; hidden unless chosen
+    const fw = 0.055, a0 = Math.min(lx0, lx1) + fw, a1 = Math.max(lx0, lx1) - fw, b0 = y0 + fw, b1 = y1 - fw, r = 0.03, sh = new THREE.Shape();
+    sh.moveTo(a0 + r, b0); sh.lineTo(a1 - r, b0); sh.absarc(a1 - r, b0 + r, r, -Math.PI / 2, 0, false); sh.lineTo(a1, b1 - r); sh.absarc(a1 - r, b1 - r, r, 0, Math.PI / 2, false);
+    sh.lineTo(a0 + r, b1); sh.absarc(a0 + r, b1 - r, r, Math.PI / 2, Math.PI, false); sh.lineTo(a0, b0 + r); sh.absarc(a0 + r, b0 + r, r, Math.PI, Math.PI * 1.5, false);
+    mesh(new THREE.ShapeGeometry(sh, 8), MM.caneDoor, 0, 0, 0.0204, { cast: false });
+    const pts = sh.getSpacedPoints(200).map((q) => new THREE.Vector3(q.x, q.y, 0.021));
+    mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 400, 0.008, 8, true), MM.caneRing, 0, 0, 0, { cast: false });
+  };
+  for (const [a, b, ys, hinge] of [[u0, u1, [2.10], 'L'], [v0, v1, [1.92, 2.20], 'R']]) {
+    for (const y of ys) { shelf(a, b, y, 0.012, LD - 0.02); for (let x = a + 0.07; x < b - 0.05; x += 0.075) { const h = rr(0.08, 0.16); mesh(CYL(0.03, 0.03, h, 12), pick(jarMats), x, y + T + h / 2, rr(0.07, LD - 0.08)); } }
+    door(a, b, ub, us, hinge, LD, caneDoor(ub, us), M.walnutU);                                  // one door
+    carcass(a, b, us, H, 0, FZ, ''); boxW(a, b, us - 0.002, us, LD, FZ + 0.02, M.walnutU, F);   // small top cabinet, its underside shows
+    for (let x = a + 0.07; x < b - 0.05; x += 0.075) { const h = rr(0.08, 0.16); mesh(CYL(0.03, 0.03, h, 12), pick(jarMats), x, us + T + h / 2, rr(0.15, 0.40)); }
+    const m = (a + b) / 2; door(a, m, us, H, 'L', FZ, null, M.walnutU); door(m, b, us, H, 'R', FZ, null, M.walnutU);
   }
-  for (const [a, b] of [[u0, u1], [v0, v1]]) boxW(a + 0.02, b - 0.02, ub - 0.008, ub - 0.002, FZ - 0.06, FZ - 0.03, MAT.led, F); // LED under each cabinet
+  for (const [a, b] of [[u0, u1], [v0, v1]]) { boxW(a + 0.02, b - 0.02, ub - 0.008, ub - 0.002, LD - 0.06, LD - 0.03, MAT.led, F); boxW(a + 0.02, b - 0.02, us - 0.008, us - 0.003, FZ - 0.06, FZ - 0.03, MAT.led, F); } // LEDs under both
   boxW(u1, v0, ub, ub + 0.04, 0, 0.25, W);
   boxW(u1 + 0.01, v0 - 0.01, ub - 0.006, ub, 0.20, 0.22, MAT.led, F);
+  P = P0w; KWALL.upper = mergeGroup(UPPER); scene.add(KWALL.upper); KWALL.doors = KITCHEN.parts.slice(nParts0).map((pt) => pt.g);
+  { const HG = new THREE.Group(); P = HG; // version 2: hood built into a plastered chimney box against the left tall, no twin; one long walnut shelf
+    const hx0 = 1.00, hx1 = 1.85, hd = 0.55, hb = 1.62;
+    boxW(hx0, hx1, hb, H, 0, hd, M.paintK); boxW(hx0 + 0.03, hx1 - 0.03, hb - 0.004, hb, 0.04, hd - 0.03, S); boxW(hx0 + 0.08, hx1 - 0.08, hb - 0.006, hb - 0.004, 0.10, hd - 0.10, MAT.black, F);
+    boxW(hx0 + 0.10, hx1 - 0.10, hb - 0.008, hb - 0.006, hd - 0.08, hd - 0.06, MAT.led, F);
+    boxW(hx1, 4.01, ub, ub + 0.04, 0, 0.25, W); boxW(hx1 + 0.01, 3.99, ub - 0.006, ub, 0.20, 0.22, MAT.led, F);
+    P = P0w; KWALL.hood = mergeGroup(HG); scene.add(KWALL.hood); }
   { const y = ub + 0.04;
     mesh(LATHE([[0, 0], [0.05, 0], [0.11, 0.06], [0.13, 0.14], [0.125, 0.14], [0.10, 0.07], [0, 0.01]], 32), M.stoneware, sc - 0.45, y, 0.12);
     for (let i = 0; i < 4; i++) mesh(CYL(0.11, 0.09, 0.016, 32), M.creamCeramic, sc - 0.12, y + 0.008 + i * 0.017, 0.12);
     for (const x of [sc + 0.16, sc + 0.24]) mesh(CYL(0.032, 0.028, 0.08, 20), M.creamCeramic, x, y + 0.04, 0.10);
     mesh(LATHE([[0, 0], [0.04, 0], [0.06, 0.08], [0.03, 0.18], [0.035, 0.22], [0, 0.22]], 24), MAT.black, sc + 0.50, y, 0.12); }
-  // small ribbed-glass wall light centred above the shelf (brushed steel cap)
-  mesh(CYL(0.035, 0.035, 0.02, 24), S, sc, 2.06, 0.01, { rx: Math.PI / 2 }); mesh(CYL(0.008, 0.008, 0.07, 10), S, sc, 2.06, 0.045, { rx: Math.PI / 2 });
-  mesh(CYL(0.03, 0.03, 0.03, 20), S, sc, 2.07, 0.085);
-  mesh(CYL(0.05, 0.065, 0.13, 18), M.sconce, sc, 1.99, 0.085);
-  mesh(SPH(0.022, 12, 8), MAT.bulb, sc, 2.0, 0.085, F);
+  // backsplash from the upstand up to the shelf: brushed steel or small square tiles (switched in the panel)
+  for (const [k, mat] of [['steel', S], ['tile', M.splashTile]]) { const m = boxW(1.00, 4.01, 1.05, ub, 0.003, 0.007, mat, F); m.userData.keep = true; SPLASH[k] = m; }
+  SPLASH.tile.visible = false;
 
   // RIGHT: two storage talls to the ceiling (pantry shelves)
   for (const [x0, x1, hg, out] of [[4.01, 4.61, 'L', ''], [4.61, 5.31, 'R', 'R']]) {
@@ -1416,54 +1474,114 @@ function buildMineLiving() { // Vatobella living room: TV wall with a floating w
   boxW(3.201, 3.204, 0, H, 3.10, 7.30, M.paintK, F);
   boxW(2.75, 2.753, 0, H, 7.30, 7.657, M.paintK, F); boxW(2.75, 3.21, 0, H, 7.297, 7.30, M.paintK, F); boxW(2.60, 2.75, 0, H, 7.657, 7.66, M.paintK, F);
   boxW(0, 0.40, 0, H, 7.057, 7.06, M.paintK, F); boxW(0.40, 0.403, 0, H, 7.06, 7.657, M.paintK, F);
-  // long, low floating console with open book bays (stops before the radiator by the window)
-  const x0 = 2.81, x1 = 3.201, z0 = 3.45, z1 = 6.55, yb = 0.28, yt = 0.60, T = 0.02;
-  boxW(x0, x1, yt - T, yt, z0, z1, W); boxW(x0, x1, yb, yb + T, z0, z1, W); boxW(x1 - 0.015, x1, yb, yt, z0, z1, W);
-  const bays = 5, bw = (z1 - z0) / bays;
-  for (let i = 0; i <= bays; i++) { const z = z0 + i * bw; boxW(x0, x1, yb, yt, Math.min(z, z1 - T), Math.min(z, z1 - T) + T, W); }
+  // floating walnut console, 2.2 m long, 72 cm to the top: open cubbies either side, PlayStation bay over a record cubby; the TV sits on top
+  const x0 = 2.81, x1 = 3.201, z0 = tvz - 1.10, z1 = tvz + 1.10, yt = 0.72, yp = 0.20, T = 0.02;
+  boxW(x0, x1, yt - T, yt, z0, z1, W); boxW(x0, x1, yp, yp + T, z0, z1, W); boxW(x1 - 0.015, x1, yp, yt, z0, z1, W);
+  boxW(x0, x1, yp, yt, z0, z0 + T, W); boxW(x0, x1, yp, yt, z1 - T, z1, W);                        // ends
+  const zA = tvz - 0.33, zB = tvz + 0.33, yb = 0.48;                                                    // middle section
+  for (const z of [zA, zB]) boxW(x0, x1, yp, yt - T, z - T / 2, z + T / 2, W);
+  boxW(x0, x1, yb, yb + T, zA, zB, W);
   col(x0, x1, z0, z1);
-  for (let i = 0; i < bays; i++) { const a = z0 + i * bw + T + 0.01, b = z0 + (i + 1) * bw - 0.01;
-    if (i === 2) { mesh(RB(0.32, 0.08, 0.40, 0.01), MAT.black, 3.0, yb + T + 0.04, (a + b) / 2); continue; } // amplifier in the middle bay
-    let z = a + rr(0, 0.05); while (z < b - 0.04) { const t = rr(0.02, 0.045), h = rr(0.19, 0.26); mesh(B(rr(0.18, 0.24), h, t), rand() < 0.6 ? M.bookWhite : M.bookCream, 3.03, yb + T + h / 2, z + t / 2, { cast: false }); z += t + 0.003; if (rand() < 0.08) z += 0.06; } }
-  // on top: record player, a couple of art books, the orange glass lamp
-  mesh(RB(0.34, 0.09, 0.42, 0.01), W, 2.99, yt + 0.045, z0 + 0.30); mesh(CYL(0.15, 0.15, 0.008, 40), MAT.black, 2.99, yt + 0.094, z0 + 0.30); mesh(CYL(0.04, 0.04, 0.009, 20), std({ color: '#b8281e' }), 2.99, yt + 0.095, z0 + 0.30);
-  for (const [dz, c, h] of [[0.70, '#d9cdb8', 0.26], [0.76, '#2b3a4f', 0.30]]) mesh(B(0.02, h, 0.22), std({ color: c, roughness: 0.6 }), 3.17, yt + h / 2, z0 + dz, { rz: 0.12 });
-  mesh(LATHE([[0, 0], [0.045, 0], [0.05, 0.02], [0.035, 0.08], [0.06, 0.13], [0.07, 0.18], [0.05, 0.23], [0.015, 0.25], [0, 0.25]], 32), M.orange, 2.98, yt, z0 + 1.08); // at the free end, clear of the TV
-  // the TV, about 75", on the wall above the console
-  boxW(3.170, 3.201, 0.95, 1.90, tvz - 0.83, tvz + 0.83, MAT.tv); boxW(3.169, 3.170, 0.965, 1.885, tvz - 0.815, tvz + 0.815, MAT.blackGlass, F);
+  const books = (a, b, y) => { let z = a + rr(0, 0.03); while (z < b - 0.04) { const t = rr(0.02, 0.045), h = rr(0.19, 0.27); mesh(B(rr(0.18, 0.24), h, t), rand() < 0.6 ? M.bookWhite : M.bookCream, 3.03, y + h / 2, z + t / 2, { cast: false }); z += t + 0.003; if (rand() < 0.1) z += 0.05; } };
+  books(z0 + T + 0.01, zA - 0.16, yp + T); mesh(LATHE([[0, 0], [0.05, 0], [0.065, 0.06], [0.05, 0.16], [0.03, 0.20], [0, 0.20]], 28), M.stoneware, 3.0, yp + T, zA - 0.08);
+  books(zB + 0.40, z1 - T - 0.01, yp + T);
+  { const m = (zA + zB) / 2, y = yp + T; // record player and a stack of records under the PlayStation bay
+    mesh(RB(0.34, 0.09, 0.42, 0.01), M.walnut, 3.0, y + 0.045, m - 0.08); mesh(CYL(0.15, 0.15, 0.008, 40), MAT.black, 3.0, y + 0.094, m - 0.08); mesh(CYL(0.04, 0.04, 0.009, 20), std({ color: '#b8281e' }), 3.0, y + 0.095, m - 0.08);
+    for (let i = 0; i < 6; i++) mesh(B(0.31, 0.006, 0.31), std({ color: ['#1d1c1b', '#c9a35a', '#7a2e2a', '#e8e1d3', '#2f4a5a', '#1d1c1b'][i], roughness: 0.6 }), 3.02, y + 0.003 + i * 0.007, zB - 0.17, { ry: i * 0.04 }); }
+  { const y = yp + T; // orange glass lamp and a couple of art books in the right cubby
+    mesh(LATHE([[0, 0], [0.045, 0], [0.05, 0.02], [0.035, 0.08], [0.06, 0.13], [0.07, 0.18], [0.05, 0.23], [0.015, 0.25], [0, 0.25]], 32), M.orange, 2.99, y, zB + 0.14);
+    for (const [dz, c, h] of [[0.28, '#d9cdb8', 0.26], [0.32, '#2b3a4f', 0.24]]) mesh(B(0.20, h, 0.025), std({ color: c, roughness: 0.6 }), 3.03, y + h / 2, zB + dz, { rx: 0.08 }); }
+  { const y = yb + T, zm = (zA + zB) / 2 - 0.07, ps = std({ color: '#f4f4f2', roughness: 0.35 }), core = std({ color: '#141416', roughness: 0.4 }); // PlayStation 5 lying flat, controller beside it
+    mesh(RB(0.24, 0.095, 0.39, 0.02), ps, 3.0, y + 0.0475, zm); boxW(2.885, 3.115, y + 0.025, y + 0.07, zm - 0.196, zm + 0.196, core);
+    const cz2 = zB - 0.10; mesh(RB(0.10, 0.045, 0.16, 0.02), ps, 2.93, y + 0.0225, cz2); for (const d of [-0.055, 0.055]) mesh(SPH(0.03, 12, 8), core, 2.90, y + 0.03, cz2 + d, { s: [1, 0.7, 1] });
+    boxW(3.18, 3.186, y, yt - T, (zA + zB) / 2 - 0.03, (zA + zB) / 2 + 0.03, core, F); }               // cable hole at the back
+  // the TV, about 75", sitting directly on the console
+  const tx0 = 3.035, tx1 = 3.07, ty0 = yt, ty1 = yt + 0.95;
+  boxW(tx0, tx1, ty0, ty1, tvz - 0.83, tvz + 0.83, MAT.tv); boxW(tx0 - 0.001, tx0, ty0 + 0.015, ty1 - 0.015, tvz - 0.815, tvz + 0.815, MAT.blackGlass, F);
+  // double-sided station clock on a bracket, high up right at the end of the TV wall
+  { const cz0 = 3.15, cz1 = 3.25, cy0 = 2.44, cy1 = 2.66, cx0 = 2.74, ch = std({ color: '#2a2c2d', roughness: 0.45 });
+    boxW(cx0, 3.195, cy0, cy1, cz0, cz1, ch); boxW(3.17, 3.20, cy0 - 0.03, cy1 + 0.03, cz0 - 0.02, cz1 + 0.02, ch);
+    const c = document.createElement('canvas'); c.width = 512; c.height = 230; const g = c.getContext('2d');
+    g.fillStyle = '#efe5cb'; g.fillRect(0, 0, 512, 230); g.fillStyle = '#1d1c1b'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 44px Helvetica, Arial, sans-serif';
+    const ox = 256, oy = 118;
+    for (let h = 1; h <= 12; h++) { const a = h / 12 * Math.PI * 2, dx = Math.sin(a), dy = -Math.cos(a), sx = 210, sy = 92;
+      if ([12, 2, 3, 4, 6, 8, 9, 10].includes(h)) g.fillText(String(h), ox + dx * sx, oy + dy * sy); else { g.save(); g.translate(ox + dx * sx * 0.92, oy + dy * sy * 0.92); g.rotate(a); g.fillRect(-3, -12, 6, 24); g.restore(); } }
+    const hand = (a, len, w, col) => { g.save(); g.translate(ox, oy); g.rotate(a); g.fillStyle = col; g.fillRect(-w / 2, -len, w, len + 14); g.restore(); };
+    hand(-0.62, 62, 9, '#1d1c1b'); hand(0.98, 92, 7, '#1d1c1b'); hand(2.7, 96, 2, '#c8873a'); g.beginPath(); g.arc(ox, oy, 8, 0, 7); g.fill();
+    const face = std({ map: texFrom(c), roughness: 0.5 });
+    for (const [zf, ry] of [[cz1 + 0.001, 0], [cz0 - 0.001, Math.PI]]) mesh(new THREE.PlaneGeometry(0.40, 0.18), face, (cx0 + 3.17) / 2, (cy0 + cy1) / 2, zf, { ry, cast: false }); }
+  // lamps by the sofa: a tall slim paper floor lamp at the kitchen end, an orange-globe arc lamp from the window end over the chaise
+  { const og = M.orange, ch2 = M.chrome, lx = 0.42, lz = 4.22;
+    { const blk = std({ color: '#1f1d1b', roughness: 0.4 }); // tall slim floor lamp with a tall paper shade at the kitchen end of the sofa
+      mesh(CYL(0.12, 0.13, 0.02, 32), blk, lx, 0.01, lz); mesh(CYL(0.008, 0.008, 1.20, 10), blk, lx, 0.62, lz);
+      mesh(CYL(0.12, 0.12, 0.46, 36, true), M.paper, lx, 1.44, lz, { cast: false }); for (const y of [1.21, 1.67]) mesh(new THREE.TorusGeometry(0.12, 0.004, 6, 40), blk, lx, y, lz, { rx: Math.PI / 2 });
+      mesh(SPH(0.03, 12, 8), MAT.bulb, lx, 1.40, lz, F); }
+    const FC0 = FURN_COL; FURN_COL = 'mine'; col(lx - 0.15, lx + 0.15, lz - 0.15, lz + 0.15);
+    const bx = 2.10, bz = 6.90; mesh(CYL(0.17, 0.18, 0.04, 40), std({ color: '#e8e4dc', roughness: 0.3 }), bx, 0.02, bz); col(bx - 0.17, bx + 0.17, bz - 0.17, bz + 0.17); FURN_COL = FC0;
+    mesh(TUBE([[bx, 0.04, bz], [bx, 1.20, bz], [bx - 0.04, 1.78, bz - 0.04], [bx - 0.24, 2.02, bz - 0.17], [bx - 0.62, 2.04, bz - 0.38], [bx - 0.92, 1.88, bz - 0.53], [bx - 1.02, 1.76, bz - 0.58]], 0.012, 80), ch2);
+    mesh(SPH(0.20, 36, 24, 0, Math.PI * 2, 0, Math.PI * 0.82), og, bx - 1.04, 1.56, bz - 0.59, { cast: false }); mesh(SPH(0.035, 12, 8), MAT.bulb, bx - 1.04, 1.52, bz - 0.59, F); }
+
   // big paper globe over the seating
   { const P0 = P, gz = cz + 0.35; P = MINE_CEIL; mesh(CYL(0.002, 0.002, H - 2.55, 6), MAT.black, 1.75, (H + 2.55) / 2, gz, F);
     mesh(SPH(0.32, 36, 24), M.paper, 1.75, 2.25, gz, { s: [1, 0.92, 1] });
     for (const t of [-0.7, -0.45, -0.2, 0.05, 0.3, 0.55]) mesh(new THREE.TorusGeometry(0.32 * Math.sqrt(1 - t * t) + 0.002, 0.0022, 4, 48), M.creamFab, 1.75, 2.25 + t * 0.294, gz, { rx: Math.PI / 2, cast: false });
     P = P0; }
 
-  const set = (k, i, build, dz = 0) => { const fl = new THREE.Group(); const P0 = P; P = fl; FURN_COL = k + ':' + i; COL_DZ = dz; build(); COL_DZ = 0; FURN_COL = false; P = P0; fl.position.z = dz; const d = { fl: mergeGroup(fl) }; scene.add(d.fl); LAYSETS[k][i] = d; };
+  const set = (k, i, build, dz = 0, dx = 0) => { const fl = new THREE.Group(); const P0 = P; P = fl; FURN_COL = k + ':' + i; COL_DZ = dz; COL_DX = dx; build(); COL_DZ = COL_DX = 0; FURN_COL = false; P = P0; fl.position.set(dx, 0, dz); const d = { fl: mergeGroup(fl) }; scene.add(d.fl); LAYSETS[k][i] = d; };
   const bolster = (x, y, z, len, axis, mat, r = 0.15) => mesh(CYL(r, r, len, 28), mat, x, y, z, axis === 'z' ? { rx: Math.PI / 2 } : { rz: Math.PI / 2 });
 
-  // SOFA 1 — green corduroy floor sofa: two stacked mattress layers, bolster backs, L return toward the window
-  set('sofa', 0, () => { const G2 = M.cordGreen;
-    mesh(RB(1.00, 0.18, 2.90, 0.05), G2, 0.53, 0.09, 5.00); mesh(RB(1.12, 0.18, 1.00, 0.05), G2, 1.62, 0.09, 5.95);
-    for (const [zc, l] of [[4.27, 1.43], [5.725, 1.45]]) mesh(RB(0.98, 0.17, l, 0.06), G2, 0.53, 0.265, zc);
-    mesh(RB(1.10, 0.17, 0.98, 0.06), G2, 1.62, 0.265, 5.95);
-    bolster(0.18, 0.50, 4.30, 1.30, 'z', G2); bolster(0.18, 0.50, 5.62, 1.30, 'z', G2);
-    bolster(0.62, 0.50, 3.70, 0.82, 'x', G2); bolster(1.25, 0.50, 6.28, 1.70, 'x', G2);
-    col(0.02, 1.04, 3.55, 6.45); col(1.04, 2.18, 5.45, 6.45); }, 0.59);
-  // SOFA 2 — chunky light-blue sofa, straight along the wall
-  set('sofa', 1, () => { const Bl = M.linenBlue;
-    mesh(RB(1.06, 0.24, 2.60, 0.05), Bl, 0.56, 0.14, cz);
-    for (const s of [-1, 1]) mesh(RB(1.06, 0.62, 0.30, 0.09), Bl, 0.56, 0.32, cz + s * 1.15);
-    for (const s of [-1, 1]) { mesh(RB(0.80, 0.18, 1.00, 0.08), Bl, 0.65, 0.35, cz + s * 0.505); mesh(RB(0.28, 0.42, 1.00, 0.10), Bl, 0.19, 0.64, cz + s * 0.505, { rz: 0.12 }); }
-    col(0.02, 1.10, cz - 1.30, cz + 1.30); }, 0.74);
-  // SOFA 3 — cream corduroy corner sofa with a chaise toward the window and a green throw
-  set('sofa', 2, () => { const Cr = M.cordCream;
-    mesh(RB(1.00, 0.26, 2.50, 0.06), Cr, 0.53, 0.15, 5.05); mesh(RB(0.84, 0.26, 0.98, 0.06), Cr, 1.45, 0.15, 5.81);
-    mesh(RB(1.00, 0.66, 0.30, 0.12), Cr, 0.53, 0.33, 3.95);
-    for (const [zc, l] of [[4.65, 1.06], [5.72, 1.06]]) { mesh(RB(0.76, 0.20, l - 0.02, 0.09), Cr, 0.63, 0.38, zc); mesh(RB(0.30, 0.46, l - 0.02, 0.12), Cr, 0.18, 0.66, zc, { rz: 0.1 }); }
-    mesh(RB(0.84, 0.20, 0.96, 0.09), Cr, 1.45, 0.38, 5.81);
-    mesh(RB(0.20, 0.025, 0.62, 0.012), M.throwGreen, 0.19, 0.905, 4.92, { rz: 0.15 });                                  // throw over the back cushion
-    mesh(RB(0.36, 0.025, 0.62, 0.012), M.throwGreen, 0.42, 0.72, 4.92, { rz: 1.05 });                                   // falling down its front
-    mesh(RB(0.48, 0.03, 0.66, 0.015), M.throwGreen, 0.68, 0.495, 4.98, { ry: 0.12, rz: -0.03 });                        // pooling on the seat
-    col(0.02, 1.04, 3.80, 6.30); col(1.04, 1.88, 5.32, 6.30); }, 0.74);
+  // living-room carpet, 2 x 3 m, low-pile wool: the sofa front stands on it, it stops before the TV console
+  mesh(RB(2.0, 0.012, 3.0, 0.004), MM.rugL, 1.75, 0.0115, 5.70, { cast: false });
+
+  // walnut ledge panel behind the sofa (kitchen walnut), as high as the sofa back, with a shelf for plants, a lamp and objects
+  const PANEL_D = 0.22, pz0 = 4.40, pz1 = 7.05, ph = 0.70;
+  { const Wk = M.walnut; boxW(0.003, PANEL_D - 0.02, 0, ph - 0.03, pz0, pz1, Wk); boxW(0.003, PANEL_D, ph - 0.03, ph, pz0 - 0.01, pz1, Wk);
+    for (let z = pz0 + 0.33; z < pz1 - 0.1; z += 0.33) boxW(PANEL_D - 0.0205, PANEL_D - 0.0195, 0.02, ph - 0.035, z - 0.0015, z + 0.0015, MAT.black, F); // board joints
+    boxW(0.03, PANEL_D - 0.03, 0, 0.02, pz0 + 0.02, pz1 - 0.02, MAT.black, F);                                                                     // shadow at the floor
+    const FC0 = FURN_COL; FURN_COL = 'mine'; col(0, PANEL_D, pz0, pz1); FURN_COL = FC0;
+    const y = ph, leaf = std({ color: '#4f6b45', roughness: 0.7 }), leaf2 = std({ color: '#6f8a58', roughness: 0.7 });
+    // a row of books with a stone bookend
+    { let z = pz0 + 0.06; const cols = ['#e8e1d3', '#5a1d22', '#bfb065', '#2b3a4f', '#e5e3da', '#53461c', '#a9c0cb', '#d9cdb8'];
+      for (let i = 0; i < 9; i++) { const t = 0.022 + (i * 7 % 5) * 0.005, h = 0.20 + (i * 5 % 4) * 0.02; mesh(B(0.15, h, t), std({ color: cols[i % cols.length], roughness: 0.6 }), 0.11, y + h / 2, z + t / 2, { cast: false }); z += t + 0.002; }
+      mesh(B(0.12, 0.13, 0.05), std({ color: '#cfc8bb', roughness: 0.5 }), 0.11, y + 0.065, z + 0.03); }
+    // stacked books with a small vase
+    mesh(B(0.17, 0.035, 0.24), std({ color: '#8a3b2e', roughness: 0.6 }), 0.11, y + 0.0175, pz0 + 0.78, { ry: 0.1 }); mesh(B(0.15, 0.03, 0.22), M.bookCream, 0.11, y + 0.05, pz0 + 0.78, { ry: -0.05 });
+    mesh(LATHE([[0, 0], [0.035, 0], [0.05, 0.05], [0.03, 0.12], [0.022, 0.16], [0, 0.16]], 24), M.stoneware, 0.11, y + 0.065, pz0 + 0.80);
+    // potted plant
+    mesh(CYL(0.075, 0.06, 0.15, 24), std({ color: '#b5653f', roughness: 0.8 }), 0.11, y + 0.075, pz0 + 1.45);
+    for (let i = 0; i < 9; i++) { const a = i * 2.4, rr2 = 0.04 + 0.05 * ((i * 37) % 10) / 10; mesh(SPH(0.065, 12, 8), i % 2 ? leaf : leaf2, 0.11 + Math.cos(a) * rr2 * 0.6, y + 0.22 + (i % 3) * 0.05, pz0 + 1.45 + Math.sin(a) * rr2, { s: [0.7, 1, 1.25] }); }
+    // sculptural vase and a candle
+    mesh(LATHE([[0, 0], [0.05, 0], [0.08, 0.10], [0.06, 0.22], [0.035, 0.28], [0.045, 0.32], [0, 0.32]], 32), M.creamCeramic, 0.10, y, pz0 + 2.05);
+    mesh(CYL(0.03, 0.03, 0.09, 16), std({ color: '#f1ebdf', roughness: 0.8 }), 0.12, y + 0.045, pz0 + 2.25);
+    // small leafy plant at the window end
+    mesh(CYL(0.06, 0.05, 0.11, 20), M.stoneware, 0.11, y + 0.055, pz1 - 0.18);
+    for (let i = 0; i < 7; i++) { const a = i * 2.6; mesh(SPH(0.045, 10, 6), i % 2 ? leaf : leaf2, 0.11 + Math.cos(a) * 0.035, y + 0.15 + (i % 3) * 0.035, pz1 - 0.18 + Math.sin(a) * 0.05, { s: [0.6, 1, 1.2] }); } }
+
+  // large bubbly convex mirror (Ø1.4 m, wavy chrome rim) over the sofa; it reflects the room through a cube camera
+  { const R = 0.70, sag = 0.21, Rs = (R * R + sag * sag) / (2 * sag), cy = 1.95, czm = 5.74, a = Math.asin(R / Rs);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(Rs, 72, 18, 0, Math.PI * 2, 0, a), MM.convex); cap.rotation.z = -Math.PI / 2;
+    cap.position.set(0.03 + sag - Rs, cy, czm); cap.userData.keep = true; cap.castShadow = false; P.add(cap); MIRROR.mesh = cap;
+    const pts = []; for (let i = 0; i < 240; i++) { const t = i / 240 * Math.PI * 2, rr2 = R + 0.016 * Math.sin(t * 15) + 0.008; pts.push(new THREE.Vector3(0.03 + 0.004, cy + Math.sin(t) * rr2, czm + Math.cos(t) * rr2)); }
+    mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 480, 0.032, 12, true), M.chrome, 0, 0, 0, { cast: false });
+    boxW(0.003, 0.03, cy - 0.30, cy + 0.30, czm - 0.30, czm + 0.30, MAT.black, F); }
+
+  // SOFA — navy wool modular sofa: three boxy modules, chaise toward the window, rust and plum cushions, pink throw
+  set('sofa', 0, () => { const N = M.navyWool, zN = 4.44, zS = 7.04, D = 0.95;
+    const mod = (a, b) => { mesh(RB(D, 0.25, b - a - 0.008, 0.03), N, 0.02 + D / 2, 0.125, (a + b) / 2);                     // plinth
+      mesh(RB(0.22, 0.34, b - a - 0.012, 0.05), N, 0.13, 0.55, (a + b) / 2); };                                                     // back
+    mod(zN + 0.22, 5.31); mod(5.31, 6.14); mod(6.14, zS - 0.20);
+    mesh(RB(D, 0.25, zS - 6.14, 0.03), N, 0.02 + D / 2, 0.125, (6.14 + zS) / 2);                                                  // chaise module, back part
+    mesh(RB(1.62 - 0.97, 0.25, zS - 6.14 - 0.008, 0.03), N, (0.97 + 1.62) / 2, 0.125, (6.14 + zS) / 2);                           // chaise front
+    for (const [a, b] of [[zN + 0.22, 5.31], [5.31, 6.14]]) mesh(RB(0.72, 0.17, b - a - 0.012, 0.05), N, 0.24 + 0.36, 0.335, (a + b) / 2);
+    mesh(RB(0.72, 0.17, zS - 0.20 - 6.14 - 0.012, 0.05), N, 0.60, 0.335, (6.14 + zS - 0.20) / 2);
+    mesh(RB(1.62 - 0.97 - 0.01, 0.17, zS - 6.14 - 0.012, 0.05), N, (0.97 + 1.62) / 2, 0.335, (6.14 + zS) / 2);
+    mesh(RB(D, 0.62, 0.22, 0.04), N, 0.02 + D / 2, 0.31, zN + 0.11); mesh(RB(D, 0.62, 0.20, 0.04), N, 0.02 + D / 2, 0.31, zS - 0.10); // arms
+    mesh(RB(0.13, 0.42, 0.42, 0.07), M.brownVelvet, 0.33, 0.60, 4.95, { rz: 0.22 }); mesh(RB(0.13, 0.40, 0.40, 0.07), M.plumVelvet, 0.36, 0.60, 5.37, { rz: 0.28, ry: 0.15 });
+    mesh(RB(0.52, 0.022, 0.24, 0.01), M.throwPink, 0.50, 0.632, zS - 0.10);                                            // throw folded over the arm,
+    mesh(RB(0.50, 0.20, 0.022, 0.01), M.throwPink, 0.52, 0.53, zS - 0.211, { rx: 0.08 });                                // falling down its inner face
+    mesh(RB(0.46, 0.022, 0.30, 0.01), M.throwPink, 0.56, 0.432, zS - 0.37, { ry: 0.10 });                               // and pooling on the seat
+    mesh(B(0.30, 0.02, 0.22), M.bookWhite, 1.20, 0.43, 6.55, { ry: 0.3 });
+    col(0.02, 0.97, zN, zS); col(0.97, 1.62, 6.14, zS); }, 0, PANEL_D);
 
   // COFFEE TABLE 1 — smoked glass on a chrome tube frame (long side parallel to the sofa)
   const tx = 1.88, tz = 4.75;
@@ -1503,11 +1621,11 @@ function buildMineDining() {
     mesh(RB(0.46, 0.34, 0.08, 0.05), M.velvetD, 0, 0.73, -0.20, { rx: -0.12 });
     mesh(new THREE.TorusGeometry(0.21, 0.035, 10, 24, Math.PI), M.velvetD, 0, 0.88, -0.215, { rx: -0.12 });
   });
-  const lantern = (cx, cz) => { const cy = 1.62;
-    mesh(CYL(0.002, 0.002, H - cy - 0.13, 6), MAT.black, cx, (H + cy + 0.13) / 2, cz, F);
-    mesh(CYL(0.25, 0.25, 0.26, 40, true), M.paperD, cx, cy, cz);
-    for (let i = 0; i <= 8; i++) mesh(new THREE.TorusGeometry(0.252, 0.003, 4, 48), M.oat, cx, cy - 0.13 + i * 0.0325, cz, { rx: Math.PI / 2, cast: false });
-    mesh(CYL(0.25, 0.25, 0.004, 40), M.paperD, cx, cy + 0.13, cz, F); mesh(SPH(0.03, 12, 8), MAT.bulb, cx, cy, cz, F); };
+  const lantern = (cx, cz) => { const cy = 1.66, R = 0.36, h = 0.20; // big oval rice-paper lantern (~72 cm wide), fine horizontal ribs
+    mesh(CYL(0.002, 0.002, H - cy - h, 6), MAT.black, cx, (H + cy + h) / 2, cz, F);
+    mesh(SPH(R, 48, 28), M.paperD, cx, cy, cz, { s: [1, h / R, 1], cast: false });
+    for (let i = -10; i <= 10; i++) { const t = i / 11, rr2 = R * Math.sqrt(1 - t * t) + 0.002; mesh(new THREE.TorusGeometry(rr2, 0.0018, 4, 64), M.oat, cx, cy + t * h, cz, { rx: Math.PI / 2, cast: false }); }
+    mesh(CYL(0.05, 0.05, 0.01, 24), MAT.black, cx, cy + h - 0.004, cz, F); mesh(SPH(0.035, 12, 8), MAT.bulb, cx, cy, cz, F); };
   const poppies = (x, y, z, mat = M.creamCeramic) => {
     mesh(LATHE([[0, 0], [0.05, 0], [0.065, 0.06], [0.06, 0.16], [0.04, 0.22], [0.045, 0.24], [0, 0.24]], 28), mat, x, y, z);
     const red = std({ color: '#c8281e', roughness: 0.6, side: THREE.DoubleSide }), stem = std({ color: '#4f6b3a', roughness: 0.8 });
@@ -1518,25 +1636,6 @@ function buildMineDining() {
     const d = { fl: mergeGroup(fl), cl: mergeGroup(cl) }; scene.add(d.fl, d.cl); DINE[i] = d; };
   const inCeil = (cl, fn) => { const P0 = P; P = cl; fn(); P = P0; };
 
-  // 1 — built-in walnut bench (stops before the radiator), 1.80 m walnut table, three cane chairs
-  layout(0, (cl) => {
-    const z0 = 1.38, z1 = 2.82, bd = 0.52;
-    boxW(0.003, bd - 0.04, 0, 0.08, z0 + 0.02, z1 - 0.02, W); boxW(0.003, bd, 0.08, 0.40, z0, z1, W);
-    mesh(RB(bd - 0.10, 0.09, z1 - z0 - 0.01, 0.035), M.oat, (bd + 0.10) / 2, 0.445, (z0 + z1) / 2);
-    for (const [a, b] of [[z0, (z0 + z1) / 2], [(z0 + z1) / 2, z1]]) mesh(RB(0.11, 0.42, b - a - 0.01, 0.045), M.oat, 0.075, 0.70, (a + b) / 2, { rz: 0.07 });
-    boxW(0.003, 0.03, 0.40, 0.98, z0, z1, W); col(0, bd, z0, z1);
-    const tx0 = 0.42, tx1 = 1.27, tz0 = 1.40, tz1 = 3.20, tc = (tz0 + tz1) / 2, tx = (tx0 + tx1) / 2;
-    boxW(tx0, tx1, 0.72, 0.76, tz0, tz1, W);
-    for (const z of [tz0 + 0.22, tz1 - 0.22]) boxW(tx0 + 0.10, tx1 - 0.10, 0, 0.72, z - 0.025, z + 0.025, W);
-    boxW(tx - 0.03, tx + 0.03, 0.62, 0.72, tz0 + 0.24, tz1 - 0.24, W); col(tx0, tx1, tz0, tz1);
-    poppies(tx + 0.15, 0.76, tc - 0.35);
-    mesh(LATHE([[0, 0], [0.05, 0], [0.11, 0.05], [0.12, 0.07], [0.115, 0.07], [0.10, 0.05], [0, 0.008]], 28), M.stoneware, tx - 0.10, 0.76, tc + 0.30);
-    for (const [dx, dz] of [[0, 0], [0.05, 0.04], [-0.04, 0.03], [0.02, -0.05]]) mesh(SPH(0.035, 14, 10), MAT.lemon, tx - 0.10 + dx, 0.80, tc + 0.30 + dz);
-    mesh(LATHE([[0, 0], [0.04, 0], [0.045, 0.14], [0.02, 0.2], [0.022, 0.24], [0, 0.24]], 20), MAT.glass, tx + 0.18, 0.76, tc + 0.55, F);
-    for (const dz of [0.42, 0.66]) mesh(CYL(0.03, 0.027, 0.09, 16), MAT.glass, tx + 0.28, 0.805, tc + dz, F);
-    for (const z of [tc - 0.60, tc, tc + 0.60]) { cantilever(tx1 + 0.32, z, -Math.PI / 2); col(tx1 + 0.04, tx1 + 0.60, z - 0.26, z + 0.26); }
-    inCeil(cl, () => lantern(tx, tc));
-  });
 
   // wood minimalistic seating for options 2 and 3
   const wishbone = (x, z, ry, cushion) => under(group(x, 0, z, ry), () => { // bent top rail, Y back, woven cord seat
@@ -1561,7 +1660,7 @@ function buildMineDining() {
   const roundedTop = (shape, y, mat) => { const g = new THREE.ExtrudeGeometry(shape, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.018, bevelSize: 0.018, bevelSegments: 4, curveSegments: 48 });
     g.rotateX(Math.PI / 2); g.translate(0, y, 0); projUV(g); mesh(g, mat); };
 
-  // 2 — small light-blue round table (Ø1.10, thick rounded edge) on two slab legs and a round leg: two wishbone chairs, two stools
+  // 2 — small light-blue round table (Ø1.10, thick rounded edge) on two slab legs and a round leg: four chrome-and-cane cantilever chairs
   layout(1, (cl) => {
     const [cx, cz] = DINE_LAMP_AT[1], r = 0.55, sh = new THREE.Shape(); sh.absarc(cx, cz, r - 0.018, 0, Math.PI * 2, false);
     roundedTop(sh, 0.748, M.blueLac);
@@ -1569,10 +1668,10 @@ function buildMineDining() {
     mesh(RB(0.09, 0.71, 0.36, 0.04), M.blueLac, cx + 0.17, 0.355, cz - 0.08);
     mesh(CYL(0.055, 0.055, 0.71, 24), M.blueLac, cx - 0.17, 0.355, cz - 0.16);
     col(cx - r, cx + r, cz - r, cz + r);
-    [[Math.PI / 4, 'c'], [3 * Math.PI / 4, 's'], [5 * Math.PI / 4, 'c'], [7 * Math.PI / 4, 's']].forEach(([a, k]) => {
-      const d = k === 'c' ? 0.70 : 0.62, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
-      if (k === 'c') { wishbone(x, z, Math.atan2(cx - x, cz - z), false); col(x - 0.24, x + 0.24, z - 0.24, z + 0.24); } else stool(x, z);
-    });
+    for (const a of [1, 3, 5, 7].map((k) => k * Math.PI / 4)) {
+      const x = cx + Math.cos(a) * 0.70, z = cz + Math.sin(a) * 0.70;
+      cantilever(x, z, Math.atan2(cx - x, cz - z)); col(x - 0.24, x + 0.24, z - 0.24, z + 0.24);
+    }
     mesh(LATHE([[0, 0], [0.06, 0], [0.08, 0.08], [0.06, 0.17], [0.03, 0.21], [0.035, 0.24], [0, 0.24]], 28), M.creamCeramic, cx - 0.18, 0.765, cz - 0.10);
     mesh(new THREE.TorusGeometry(0.04, 0.008, 8, 20, Math.PI * 1.2), M.creamCeramic, cx - 0.18, 1.02, cz - 0.10, { rz: 0.3 });
     mesh(CYL(0.03, 0.028, 0.06, 16), M.stoneware, cx + 0.05, 0.795, cz + 0.12);
@@ -1580,37 +1679,13 @@ function buildMineDining() {
     inCeil(cl, () => lantern(cx, cz));
   });
 
-  // 3 — large pastel-pink oval (racetrack, 2.00 x 0.90) on two wide slab legs, six wishbone chairs with sage cushions, cone pendant
-  layout(2, (cl) => {
-    const [cx, cz] = DINE_LAMP_AT[2], hw = 0.45, hl = 1.00, rr0 = hw - 0.02, sh = new THREE.Shape();
-    const a = hw - 0.018, l = hl - 0.018, q = rr0 - 0.018;
-    sh.moveTo(cx - a + q, cz - l); sh.lineTo(cx + a - q, cz - l); sh.absarc(cx + a - q, cz - l + q, q, -Math.PI / 2, 0, false);
-    sh.lineTo(cx + a, cz + l - q); sh.absarc(cx + a - q, cz + l - q, q, 0, Math.PI / 2, false);
-    sh.lineTo(cx - a + q, cz + l); sh.absarc(cx - a + q, cz + l - q, q, Math.PI / 2, Math.PI, false);
-    sh.lineTo(cx - a, cz - l + q); sh.absarc(cx - a + q, cz - l + q, q, Math.PI, Math.PI * 1.5, false);
-    roundedTop(sh, 0.748, M.pinkLac);
-    for (const dz of [-0.52, 0.52]) mesh(RB(0.62, 0.71, 0.11, 0.04), M.pinkLac, cx, 0.355, cz + dz);
-    col(cx - hw, cx + hw, cz - hl, cz + hl);
-    for (const z of [cz - 0.62, cz, cz + 0.62]) for (const [x, ry] of [[cx - hw - 0.32, Math.PI / 2], [cx + hw + 0.32, -Math.PI / 2]]) { wishbone(x, z, ry, true); col(x - 0.24, x + 0.24, z - 0.24, z + 0.24); }
-    mesh(LATHE([[0, 0], [0.05, 0], [0.055, 0.22], [0.045, 0.25], [0, 0.25]], 24), MAT.glass, cx + 0.05, 0.765, cz - 0.10, F);
-    { const st = std({ color: '#5b6b45', roughness: 0.8 }), fl = ['#7b3a5e', '#c97b9a', '#efe6e9', '#5e4a73'].map((c) => std({ color: c, roughness: 0.7 }));
-      for (let i = 0; i < 11; i++) { const ang = i * 2.4, L = rr(0.22, 0.42), px = cx + 0.05 + Math.cos(ang) * 0.025, pz = cz - 0.10 + Math.sin(ang) * 0.025;
-        mesh(CYL(0.003, 0.003, L, 5), st, px, 0.95 + L / 2, pz, { rz: Math.cos(ang) * 0.3, rx: -Math.sin(ang) * 0.3, cast: false });
-        mesh(SPH(rr(0.025, 0.045), 10, 6), fl[i % 4], px + Math.cos(ang) * L * 0.3, 0.95 + L, pz + Math.sin(ang) * L * 0.3); } }
-    for (const [dz, dx] of [[-0.62, -0.25], [0.62, 0.25]]) mesh(CYL(0.11, 0.09, 0.016, 32), M.creamCeramic, cx + dx, 0.778, cz + dz);
-    mesh(CYL(0.035, 0.03, 0.05, 16), M.creamCeramic, cx - 0.12, 0.79, cz + 0.30);
-    inCeil(cl, () => { const cy = 1.65; // grey cone pendant
-      mesh(CYL(0.002, 0.002, H - cy - 0.16, 6), MAT.black, cx, (H + cy + 0.16) / 2, cz, F);
-      mesh(LATHE([[0.02, 0.16], [0.03, 0.14], [0.07, 0.08], [0.14, 0.03], [0.24, 0.005], [0.245, 0]], 40), M.cone, cx, cy, cz);
-      mesh(SPH(0.03, 12, 8), MAT.bulb, cx, cy + 0.05, cz, F); });
-  });
   P = G;
 }
 function buildMineBedroom() { // My style master bedroom (bedroom 2) and its walk-in closet
   P = MINE; FURN_COL = 'mine'; const M = MM, F = { cast: false };
   const ext = (shape, depth, z0, mat) => { const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 32 }); g.translate(0, 0, z0); projUV(g); return mesh(g, mat, 0, 0, 0, F); };
   const sock = (x, y, z, ry) => under(group(x, y, z, ry), () => { // round ceramic socket
-    mesh(CYL(0.042, 0.043, 0.012, 40), M.creamCeramic, 0, 0, 0.006, { rx: Math.PI / 2, cast: false });
+    mesh(CYL(0.042, 0.043, 0.012, 40), swm('master'), 0, 0, 0.006, { rx: Math.PI / 2, cast: false });
     for (const sx of [-1, 1]) mesh(CYL(0.0035, 0.0035, 0.002, 8), MAT.black, sx * 0.0095, 0, 0.0125, { rx: Math.PI / 2, cast: false });
   });
 
@@ -1631,7 +1706,7 @@ function buildMineBedroom() { // My style master bedroom (bedroom 2) and its wal
     const g = new THREE.ExtrudeGeometry(b, { depth: 0.02, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 2, curveSegments: 40 });
     g.translate(0, 0, 3.309); projUV(g); mesh(g, M.paint); }
   // floor: honey oak in a V (chevron) pattern, ceiling white
-  boxW(6.41, 9.51, 0, 0.003, 3.20, 7.66, M.parquet, F); boxW(7.70, 9.51, 0, 0.003, 1.00, 3.20, M.parquet, F); boxW(7.10, 7.70, 0, 0.003, 1.00, 2.00, M.parquet, F);
+  // floor: see buildFloors()
   for (const [x0, x1, z0, z1] of [[6.41, 9.51, 3.20, 7.66], [7.70, 9.51, 2.00, 3.20], [7.10, 9.51, 1.00, 2.00]]) boxW(x0, x1, H - 0.004, H, z0, z1, M.ceilPaint, { root: MINE_CEIL, cast: false });
 
   mineCloset();
@@ -1669,11 +1744,15 @@ function buildMineBedroom() { // My style master bedroom (bedroom 2) and its wal
     mesh(RB(0.12, 0.26, 0.56, 0.05), M.creamFab, hx - 0.66, 0.63, bz, { rz: -0.3 });
     col(hx - 2.12, 9.51, bz - 0.98, bz + 0.98);
   }
-  // paper lantern pendant in the centre of the room
+  // pleated silk pumpkin pendant in the centre of the room
   { const P0 = P; P = MINE_CEIL; const cx = 7.96, cz = 5.48, cy = 2.25;
-    mesh(CYL(0.003, 0.003, H - cy - 0.27, 6), MAT.black, cx, (H + cy + 0.27) / 2, cz, F);
-    mesh(SPH(0.30, 36, 24), M.paper, cx, cy, cz, { s: [1, 0.88, 1] });
-    for (const t of [-0.6, -0.3, 0, 0.3, 0.6]) mesh(new THREE.TorusGeometry(0.30 * Math.sqrt(1 - t * t) + 0.002, 0.0025, 4, 48), M.creamFab, cx, cy + t * 0.264, cz, { rx: Math.PI / 2, cast: false });
+    mesh(CYL(0.003, 0.003, H - cy - 0.22, 6), MAT.black, cx, (H + cy + 0.22) / 2, cz, F);
+    { const R = 0.36, N = 12, g = new THREE.SphereGeometry(R, 120, 40, 0, Math.PI * 2, 0, Math.PI * 0.86), pp = g.attributes.position, v = new THREE.Vector3(); // pleated silk pumpkin with an open, scalloped bottom
+      for (let i = 0; i < pp.count; i++) { v.fromBufferAttribute(pp, i); const th = Math.atan2(v.z, v.x), lobe = 0.90 + 0.10 * Math.sqrt(Math.abs(Math.sin(th * N / 2))); v.x *= lobe; v.z *= lobe; v.y *= 0.62; if (v.y < -0.16) v.y -= 0.025 * Math.abs(Math.cos(th * N / 2)); pp.setXYZ(i, v.x, v.y, v.z); }
+      g.computeVertexNormals(); const sm = M.paper.clone(); sm.side = THREE.DoubleSide; mesh(g, M.paper, cx, cy, cz, { cast: false });
+      for (let k = 0; k < N; k++) { const th = k / N * Math.PI * 2, pts = []; for (let j = 0; j <= 24; j++) { const ph = j / 24 * Math.PI * 0.86, r = R * Math.sin(ph) * 0.90 + 0.002; pts.push([cx + Math.cos(th) * r, cy + R * Math.cos(ph) * 0.62, cz + Math.sin(th) * r]); }
+        mesh(TUBE(pts, 0.0018, 40), MAT.black, 0, 0, 0, { cast: false }); }
+      mesh(CYL(0.035, 0.035, 0.03, 20), MAT.black, cx, cy + R * 0.62, cz, F); mesh(SPH(0.03, 12, 8), MAT.bulb, cx, cy - 0.02, cz, F); }
     P = P0; }
   // sand curtains on the balcony door
   curtain(6.43, 6.70, 7.58, H - 0.04, M.sand); curtain(7.11, 7.38, 7.58, H - 0.04, M.sand);
@@ -1841,8 +1920,8 @@ function buildMineBath() {
   { const mr = new Reflector(new THREE.PlaneGeometry(2.06, 1.18), { textureWidth: 1024, textureHeight: 588, color: 0xc9cccd, clipBias: 0.003 });
     mr.position.set(8.15, 1.76, -2.371); mr.userData.keep = true; P.add(mr); }
   for (const [x, ry] of [[9.191, -Math.PI / 2], [7.111, Math.PI / 2]]) under(group(x, 1.10, -2.10, ry), () => { // round ceramic socket
-    mesh(CYL(0.042, 0.043, 0.012, 40), M.ceramic, 0, 0, 0.006, { rx: Math.PI / 2, cast: false });
-    mesh(CYL(0.027, 0.027, 0.006, 32), M.ceramicIn, 0, 0, 0.012, { rx: Math.PI / 2, cast: false });
+    mesh(CYL(0.042, 0.043, 0.012, 40), swm('bath'), 0, 0, 0.006, { rx: Math.PI / 2, cast: false });
+    mesh(CYL(0.027, 0.027, 0.006, 32), swm('bath'), 0, 0, 0.012, { rx: Math.PI / 2, cast: false });
     for (const sx of [-1, 1]) mesh(CYL(0.0035, 0.0035, 0.002, 8), MAT.black, sx * 0.0095, 0, 0.0155, { rx: Math.PI / 2, cast: false });
   });
   { const xr = 7.165, zA = -2.30, zB = -1.90; // ladder towel radiator, brushed steel
@@ -1870,9 +1949,9 @@ function buildMineBath() {
     mesh(CYL(0.008, 0.008, 0.05, 10), M.steel, x, 1.72, -0.58, { rx: Math.PI / 2 });
     mesh(RB(w, 0.42, 0.035, 0.012), M.towel, x, 1.50, -0.585);
   }
-  mesh(CYL(0.009, 0.009, 0.34, 10), M.steel, 7.17, 1.05, -1.68, { rx: Math.PI / 2 });
-  for (const z of [-1.84, -1.52]) mesh(CYL(0.007, 0.007, 0.06, 8), M.steel, 7.14, 1.05, z, { rz: Math.PI / 2 });
-  mesh(RB(0.035, 0.46, 0.28, 0.012), M.towel, 7.17, 0.83, -1.68);
+  mesh(CYL(0.009, 0.009, 0.34, 10), M.steel, 7.17, 1.72, -1.68, { rx: Math.PI / 2 });                 // at the hooks' height (1.72)
+  for (const z of [-1.84, -1.52]) mesh(CYL(0.007, 0.007, 0.06, 8), M.steel, 7.14, 1.72, z, { rz: Math.PI / 2 });
+  mesh(RB(0.035, 0.42, 0.28, 0.012), M.towel, 7.17, 1.50, -1.68);
   FURN_COL = false; P = G;
 }
 /* ---------------- ceiling lights (positions after the electrical sheet) ---------------- */
@@ -1889,8 +1968,8 @@ function buildLights() {
   for (const [x, z] of [[6.40, -1.90], [6.40, -0.70], [8.30, -1.45], [8.86, 0.23], [8.60, 2.20], [5.00, -3.50], [8.00, -3.50]]) ceilingDisc(x, z, true);
   mesh(B(0.25, 0.01, 0.25), MAT.white, 8.95, H - 0.005, -1.20, { parent: CEIL, cast: false });
   addLamp(1.60, 2.55, 5.20, 3.6, 0, [1.60, 2.55, 5.90, 3.6], [1.75, 2.05, 5.35, 3.0]);    // living (Vatobella: paper globe)
-  addLamp(0.50, 1.05, 4.02, 1.3, 0, [1.60, 2.55, 3.50, 2.4], [2.95, 0.80, 6.25, 1.3]);    // living (Vatobella: orange glass lamp on the console)
-  addLamp(1.55, 1.55, 2.10, 2.6, 0, [1.55, 2.55, 2.10, 2.6], [0.85, 1.50, 2.30, 2.6]);    // dining (Vatobella: paper lantern over the table)
+  addLamp(0.50, 1.05, 4.02, 1.3, 0, [1.60, 2.55, 3.50, 2.4], [2.92, 0.40, 6.20, 1.1]);    // living (Vatobella: orange glass lamp on the console)
+  addLamp(1.55, 1.55, 2.10, 2.6, 0, [1.55, 2.55, 2.10, 2.6], [1.25, 1.60, 2.30, 2.6]);    // dining (Vatobella: paper lantern over the table)
   addLamp(1.90, 1.38, 0.35, 1.6, 0, [1.70, 2.55, 0.95, 2.2], [2.50, 1.40, 0.45, 2.4]);    // kitchen: under-cabinet LEDs + wall light
   addLamp(5.20, 2.55, 1.80, 3.0);        // hall
   addLamp(6.40, 2.55, -1.20, 2.6, 0.85); // entry (windowless: on in daytime too)
@@ -2151,12 +2230,25 @@ function updateVis() {
   ROOTS.ceil.visible = showCeil; ROOTS.ctx.visible = showCeil; const mine = currentStyle === 'mine';
   ROOTS.furn.visible = !emptyMode && !mine; ROOTS.furnCeil.visible = !emptyMode && !mine && showCeil;
   ROOTS.mine.visible = !emptyMode && mine; KDYN.visible = !emptyMode && mine;
+  if (KWALL.upper) { KWALL.upper.visible = !emptyMode && mine && KLAYOUT === 0; KWALL.hood.visible = !emptyMode && mine && KLAYOUT === 1; for (const d of KWALL.doors) d.visible = KLAYOUT === 0; }
   DINE.forEach((d, i) => { d.fl.visible = !emptyMode && mine && i === dineLayout; d.cl.visible = d.fl.visible && showCeil; });
   for (const k in LAYSETS) LAYSETS[k].forEach((d, i) => { d.fl.visible = !emptyMode && mine && i === LAYSEL[k]; }); ROOTS.mineCeil.visible = !emptyMode && mine && showCeil;
-  if (ROOTS.radRaw) ROOTS.radRaw.visible = emptyMode || !mine;
+  if (ROOTS.radRaw) ROOTS.radRaw.visible = emptyMode || !mine; if (ROOTS.devRaw) ROOTS.devRaw.visible = emptyMode || !mine;
   sun.shadow.needsUpdate = true;
 }
 let pendingSwap = null;
+var housePaintOpt = null; // chosen walls & ceiling colour (house-wide)
+function tint(m, hex, instant) {
+  for (let i = finishTweens.length - 1; i >= 0; i--) if (finishTweens[i].m === m) finishTweens.splice(i, 1);
+  const to = new THREE.Color(hex); if (instant) m.color.copy(to); else finishTweens.push({ m, from: m.color.clone(), to, t: 0 });
+}
+function paintHouse(opt, instant = false) { // limewash on every wall, flat paint on every ceiling; the empty house keeps its bare shell
+  housePaintOpt = opt; if (emptyMode || currentStyle !== 'mine') return;
+  for (const m of [SL.wall, SL.accent]) { m.map = TEX.lime; m.roughness = 0.95; m.metalness = 0; }
+  MAT.ceiling.map = TEX.plaster; MAT.ceiling.roughness = 0.95;
+  for (const m of [MM.paint, MM.paintIn, MM.paintK, SL.wall, SL.accent]) tint(m, opt.c, instant);
+  for (const m of [MAT.ceiling, MM.ceilPaint]) tint(m, opt.ceil, instant);
+}
 function applyFinishes() {
   if (shell()) {
     styleAnim = null;
@@ -2168,6 +2260,7 @@ function applyFinishes() {
     for (const [k] of RAW_FIXED) { const m = MAT[k], o = m.userData.orig; if (o) { m.color.copy(o.c); m.map = o.map; m.roughness = o.r; } }
     setStyle(currentStyle, true);
   }
+  if (housePaintOpt) paintHouse(housePaintOpt, true);
 }
 function refreshMode() {
   updateVis(); applyFinishes();
@@ -2213,7 +2306,7 @@ const ROOMS = [
   { n: 'Walk-in closet', t: 'Bedroom 2 dressing room', r: [[7.1, 9.51, 1.0, 2.0], [7.7, 9.51, 2.0, 3.25]], c: '#e2d2bb' },
   { n: 'Bedroom 2', t: '18.1 m² incl. walk-in closet', r: [[6.41, 9.51, 3.2, 7.66]], c: '#ead9c4' },
   { n: 'Bedroom 1', t: '13.1 m²', r: [[3.3, 6.31, 3.2, 7.66]], c: '#ead9c4' },
-  { n: 'Kitchen', t: 'Open plan · 23.9 m²', r: [[0, 4.0, 0, 1.25]], c: '#f0e3d0' },
+  { n: 'Kitchen', t: 'Open plan · 23.9 m²', r: [[0, 5.31, 0, 1.25]], c: '#f0e3d0' },
   { n: 'Dining', t: 'Open plan · 23.9 m²', r: [[0, 3.21, 1.25, 3.1]], c: '#f0e3d0' },
   { n: 'Living room', t: 'Open plan · 23.9 m²', r: [[0, 3.21, 3.1, 7.8]], c: '#f0e3d0' },
   { n: 'Hall', t: 'Entry & hall · 17.2 m²', r: [[3.21, 7.6, 0, 3.1]], c: '#e8dccb' },
@@ -2267,6 +2360,207 @@ const checker = (key, S, b, a = '#f2eee6') => () => { // build each checker vari
 };
 const CHECKS = [['Burgundy', '#9e4d57'], ['Blue', '#7fa6c4'], ['Green', '#5f8a6e'], ['Terracotta', '#c06a4a'], ['Black', '#2a2a2a']];
 const fin = (n, c, extra = {}) => ({ n, c, sw: c, ...extra });
+/* ---------------- floors: every area picks a type, then a pattern / size / finish and a tone ----------------
+   Textures are drawn in real colours at real scale (UVs are in metres) and cached; concrete and carpet tint a grey map. */
+const WOOD_TONES = [['Natural oak', '#c49a6c'], ['White oak', '#dcc6a4'], ['Honey oak', '#c48a50'], ['Smoked oak', '#7d5d45'], ['Walnut', '#7a5236'], ['Dark walnut', '#56382a'], ['Grey-washed oak', '#a99f93']];
+const TERRAZZO = [
+  ['Ivory', '#ece6da', ['#9a948b', '#3b3a38', '#d6cbbb', '#b9a48a']], ['Warm sand', '#e4d3bc', ['#b9673f', '#8a6b4f', '#f2ede5', '#3e3530']],
+  ['Grey', '#c9c7c2', ['#2e2e2e', '#f4f2ee', '#8d8a85', '#6b7c86']], ['Blush', '#ead1c8', ['#b5524a', '#f3ece6', '#8f6a63', '#d9a092']],
+  ['Sage', '#c9d0bd', ['#4f6b52', '#f1efe8', '#8fa08a', '#2f3b30']], ['Charcoal', '#4a4846', ['#f2efe9', '#9b9893', '#c79a6c', '#1f1e1d']]];
+const FLOOR_TYPES = {
+  wood: { n: 'Wood planks', sw: 'repeating-linear-gradient(0deg,#c49a6c 0 6px,#a77f55 6px 7px)',
+    a: { label: 'Plank layout', opts: [['Wood strip', 'strip'], ['Brick bond', 'brick'], ['Stack bond', 'stack'], ['Wide planks', 'wide']] }, b: { label: 'Wood tone', opts: WOOD_TONES } },
+  parquet: { n: 'Parquet', sw: 'conic-gradient(from 45deg,#c49a6c 25%,#a77f55 0 50%,#c49a6c 0 75%,#a77f55 0) 0 0/9px 9px',
+    a: { label: 'Parquet pattern', opts: [['Herringbone', 'herring'], ['Double herringbone', 'herring2'], ['Chevron', 'chevron'], ['Basket weave', 'basket'], ['Double basket weave', 'basket2'], ['Checkerboard', 'checker'], ['Mosaic', 'mosaic'], ['Versailles', 'versailles'], ['Chantilly', 'chantilly']] },
+    b: { label: 'Wood tone', opts: WOOD_TONES } },
+  concrete: { n: 'Concrete', sw: 'radial-gradient(circle at 30% 30%,#dedad3,#b5b0a8)',
+    a: { label: 'Concrete finish', opts: [['Polished', 'polished'], ['Honed matte', 'honed'], ['Hand-troweled', 'trowel']] },
+    b: { label: 'Concrete colour', opts: [['Light', '#d3cec5'], ['Warm', '#cbbba6'], ['Mid grey', '#a9a49c'], ['Charcoal', '#6f6c68'], ['Chalk', '#e6e2da']] } },
+  terrazzo: { n: 'Terrazzo', sw: 'radial-gradient(circle at 22% 30%,#7d7a75 0 2px,transparent 3px),radial-gradient(circle at 70% 62%,#c06a4a 0 2.5px,transparent 3.5px),radial-gradient(circle at 45% 80%,#3a3a38 0 1.5px,transparent 2.5px),radial-gradient(circle at 75% 25%,#b9a48a 0 2px,transparent 3px),#e8e2d7',
+    a: { label: 'Terrazzo pattern', opts: [['Fine chip', { T: 0.5, n: 7000, s0: 0.0012, s1: 0.003, seed: 11 }], ['Classic', { T: 0.6, n: 2200, s0: 0.002, s1: 0.007, seed: 23 }], ['Venetian, large chips', { T: 0.8, n: 900, s0: 0.004, s1: 0.016, seed: 37 }], ['Palladiana', { T: 1.2, n: 260, s0: 0.02, s1: 0.06, fill: 2500, seed: 51 }]] },
+    b: { label: 'Terrazzo colour', opts: TERRAZZO } },
+  tile: { n: 'Ceramic tile', sw: 'repeating-linear-gradient(0deg,#c9c3ba 0 1px,transparent 1px 9px),repeating-linear-gradient(90deg,#c9c3ba 0 1px,#efebe4 1px 9px)',
+    a: { label: 'Tile size', opts: [['20 × 20 cm', [0.2, 0.2, 0.8]], ['30 × 30 cm', [0.3, 0.3, 1.2]], ['60 × 60 cm', [0.6, 0.6, 1.2]], ['60 × 120 cm', [0.6, 1.2, 2.4]], ['120 × 120 cm', [1.2, 1.2, 2.4]]] },
+    b: { label: 'Tile colour', opts: [['White', '#f1efea'], ['Ivory', '#ece4d2'], ['Warm beige', '#d9c7ad'], ['Greige', '#bfb6aa'], ['Concrete grey', '#9e9a94'], ['Terracotta', '#b8664a'], ['Sage', '#a9b59f'], ['Black', '#2b2a29']] } },
+  carpet: { n: 'Carpet', sw: '#bdd4ae', a: { label: 'Carpet colour', opts: [['Pastel green', '#bdd4ae'], ['Oat', '#d9cdb8'], ['Dusty pink', '#e0c3bd'], ['Powder blue', '#c4d3de'], ['Pale grey', '#cfcfcb']] } },
+};
+const FLOOR_BASE = ['wood', 'parquet', 'concrete', 'terrazzo', 'tile'];
+FLOOR_TYPES.wood.defB = FLOOR_TYPES.parquet.defB = 4; // walnut
+const FLOOR_ZONES = { // floor pieces (x0, x1, z0, z1); thresholds split inside the walls
+  kitchen: { name: 'Kitchen', rooms: ['Kitchen'], types: FLOOR_BASE, def: 'parquet', rects: [[0.40, 3.21, 0, 0.30], [0, 3.21, 0.30, 1.25], [3.21, 5.31, 0, 1.25]] },
+  dining: { name: 'Dining', rooms: ['Dining'], types: FLOOR_BASE, def: 'parquet', rects: [[0, 3.21, 1.25, 3.10]] },
+  living: { name: 'Living room', rooms: ['Living room'], types: FLOOR_BASE, def: 'parquet', rects: [[0, 3.21, 3.10, 7.80]] },
+  hall: { name: 'Hall & entry', rooms: ['Hall', 'Entry'], types: FLOOR_BASE, def: 'parquet', rects: [[5.31, 7.10, 0, 1.25], [3.21, 7.10, 1.25, 3.20], [7.10, 7.70, 2.00, 3.20], [5.31, 7.00, -2.40, 0]] },
+  bed1: { name: 'Bedroom 1', rooms: ['Bedroom 1'], types: [...FLOOR_BASE, 'carpet'], def: 'parquet', rects: [[3.30, 6.31, 3.20, 7.66]] },
+  master: { name: 'Master bedroom', rooms: ['Bedroom 2', 'Walk-in closet'], types: [...FLOOR_BASE, 'carpet'], def: 'parquet', rects: [[6.41, 9.51, 3.20, 7.66], [7.70, 9.51, 1.00, 3.20], [7.10, 7.70, 1.00, 2.00]] },
+};
+const FLOOR_MATS = {}, FLOOR_TEX = {}, FLOOR_SW = {};
+const floorMat = (z) => FLOOR_MATS[z] ??= phys({ color: 0xffffff, map: TEX.polished, bumpMap: TEX.polished, bumpScale: 0, roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.18, envMapIntensity: 1.1 });
+function floorState(z) {
+  const Z = FLOOR_ZONES[z], k = 'floor-' + z + '.', t = Z.types[choices[k + 'ftype'] ?? Z.types.indexOf(Z.def)] || Z.def, T = FLOOR_TYPES[t];
+  return { t, a: Math.min(choices[k + 'fa'] ?? 0, T.a.opts.length - 1), b: T.b ? Math.min(choices[k + 'fb'] ?? (T.defB ?? 0), T.b.opts.length - 1) : 0 };
+}
+const rgbCss = (t, f = 1) => `rgb(${t.map((v) => Math.round(clamp(v * f, 0, 1) * 255)).join(',')})`;
+function floorCanvas(S, draw) {
+  const c = document.createElement('canvas'); c.width = c.height = S; const ctx = c.getContext('2d'), img = ctx.createImageData(S, S), d = img.data;
+  draw((px, py, o) => { px = ((px % S) + S) % S; py = ((py % S) + S) % S; const i = (py * S + px) * 4; d[i] = clamp(o[0], 0, 1) * 255; d[i + 1] = clamp(o[1], 0, 1) * 255; d[i + 2] = clamp(o[2], 0, 1) * 255; d[i + 3] = 255; });
+  ctx.putImageData(img, 0, 0); return c;
+}
+// one wooden piece: tone varies per piece, grain runs along it, a dark hairline at the joints
+const woodShade = (hex, seam) => { const t = hexA(hex); return (al, ac, e, id, o, ex = 1) => {
+  const s = hash2(id * 1.37 + 0.31, id * 0.73 + 2.9), n = fbm(al * 1.3 + s * 17, ac * 9 + s * 5, 64, 64, 2);
+  const g = 0.5 + 0.5 * Math.sin((ac * 85 + n * 5 + s * 11) * Math.PI * 2);
+  let L = (0.84 + 0.22 * s) * (0.98 - 0.16 * Math.pow(g, 6) + 0.10 * (n - 0.5)) * ex; if (e < seam) L *= 0.55;
+  o[0] = t[0] * L; o[1] = t[1] * L; o[2] = t[2] * L; }; };
+function rasterRects(S, T, rects, shade) { // rect: [x, y, w, h, 'h' (grain along x) | 'v', id, tone factor]
+  const k = S / T, o = [0, 0, 0];
+  return floorCanvas(S, (put) => { for (const [x, y, w, h, dir, id, ex] of rects) {
+    const px0 = Math.round(x * k), px1 = Math.round((x + w) * k), py0 = Math.round(y * k), py1 = Math.round((y + h) * k);
+    for (let py = py0; py < py1; py++) for (let px = px0; px < px1; px++) {
+      const lx = (px + 0.5) / k - x, ly = (py + 0.5) / k - y, e = Math.min(lx, w - lx, ly, h - ly);
+      if (dir === 'h') shade(lx, ly, e, id, o, ex); else shade(ly, lx, e, id, o, ex); put(px, py, o); } } });
+}
+function pixelPattern(S, T, f) { const k = S / T, o = [0, 0, 0]; return floorCanvas(S, (put) => { for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) { f((px + 0.5) / k, (py + 0.5) / k, o); put(px, py, o); } }); }
+const tileRects = (rects, T, n) => { const out = []; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (const r of rects) out.push([r[0] + i * T, r[1] + j * T, r[2], r[3], r[4], r[5] + (i * n + j) * 1000, r[6]]); return out; };
+const split = (x, y, w, h, dir, n, id, ex) => { const out = []; for (let s = 0; s < n; s++) out.push(dir === 'h' ? [x, y + s * h / n, w, h / n, 'h', id * 10 + s, ex] : [x + s * w / n, y, w / n, h, 'v', id * 10 + s, ex]); return out; };
+function woodPattern(kind) { // → { rects | pixel fn, T, rot }
+  const r = mulberry32(kind.length * 977 + 5);
+  if (kind === 'strip' || kind === 'wide' || kind === 'brick' || kind === 'stack') {
+    const [T, W, l0, l1] = { strip: [2.24, 0.14, 0.45, 1.30], wide: [2.2, 0.22, 1.1, 2.0], brick: [2.16, 0.18, 1.08], stack: [2.16, 0.18, 1.08] }[kind];
+    const rects = []; let id = 0;
+    for (let j = 0; j < Math.round(T / W); j++) {
+      if (l1) { let x = r() * T, rem = T; while (rem > 0.001) { let L = l0 + r() * (l1 - l0); if (rem - L < l0 * 0.6) L = rem; rects.push([x, j * W, L, W, 'h', id++]); x += L; rem -= L; } }
+      else { const off = kind === 'brick' ? (j % 2) * l0 / 2 : 0; for (let x = off; x < off + T - 1e-6; x += l0) rects.push([x, j * W, l0, W, 'h', id++]); }
+    } return { rects, T };
+  }
+  if (kind === 'herring' || kind === 'herring2') { // staircase herringbone (lattice (1,1),(2k,0)), turned 45° on the floor
+    const [W, k, n] = kind === 'herring' ? [0.07, 5, 1] : [0.12, 3, 2], N = 2 * k; let rects = [];
+    for (let a = 0; a < N; a++) { rects.push(...split(a * W, a * W, k * W, W, 'h', n, a * 2, 1)); rects.push(...split((a - k) * W, (a - k + 1) * W, W, k * W, 'v', n, a * 2 + 1, 1)); }
+    return { rects: tileRects(rects, N * W, 2), T: 2 * N * W, rot: Math.PI / 4 };
+  }
+  if (kind === 'basket') { const Q = 0.21, rects = []; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) rects.push(...split(i * Q, j * Q, Q, Q, (i + j) % 2 ? 'h' : 'v', 3, i * 4 + j, 1)); return { rects, T: 4 * Q, rot: Math.PI / 4 }; }
+  if (kind === 'basket2') { // pinwheel of doubled planks round a darker keystone
+    const g = 0.10, base = [[0, 0, 2, 1, 'h'], [2, 0, 1, 2, 'v'], [1, 2, 2, 1, 'h'], [0, 1, 1, 2, 'v']], rects = [];
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const id = (i * 3 + j) * 6;
+      base.forEach(([x, y, w, h, d], q) => rects.push(...split((x + 3 * i) * g, (y + 3 * j) * g, w * g, h * g, d, 2, id + q, 1)));
+      rects.push([(1 + 3 * i) * g, (1 + 3 * j) * g, g, g, 'h', id + 5, 0.62]); }
+    return { rects, T: 9 * g, rot: Math.PI / 4 };
+  }
+  if (kind === 'checker' || kind === 'mosaic') { const [Q, n] = kind === 'checker' ? [0.24, 4] : [0.12, 5], rects = [];
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) rects.push(...split(i * Q, j * Q, Q, Q, (i + j) % 2 ? 'h' : 'v', n, i * 4 + j, 1)); return { rects, T: 4 * Q }; }
+  if (kind === 'chevron') { const T = 0.90, C = 0.225, P = 0.09;
+    return { T, px: (sh) => (X, Y, o) => { const ci = Math.floor(X / C), x = X - ci * C, t = ci % 2 ? C - x : x, al = (Y + t) / P, row = Math.floor(al), fr = al - row;
+      sh(x * 1.4142, fr * P * 0.7071, Math.min(fr * P * 0.7071, (1 - fr) * P * 0.7071, x, C - x), (ci % 4) * 97 + ((row % 10) + 10) % 10, o); } };
+  }
+  // Versailles and Chantilly: one 0.90 m panel with a border frame
+  const T = 0.90, b = 0.06, D = T - 2 * b;
+  return { T, px: (sh) => (X, Y, o) => {
+    if (X < b || X > T - b || Y < b || Y > T - b) { const dx = Math.min(X, T - X), dy = Math.min(Y, T - Y);
+      if (dx < dy) sh(Y, dx, Math.min(dx, b - dx, Math.abs(Y - T / 2) < 0.0006 ? 0 : 1), X < b ? 1 : 2, o); else sh(X, dy, Math.min(dy, b - dy), Y < b ? 3 : 4, o); return; }
+    const x = X - b, y = Y - b, edge = Math.min(x, y, D - x, D - y);
+    if (kind === 'versailles') { const q = D / 2, w = 0.045, p = x + y, m = x - y, rp = p - Math.round(p / q) * q, rm = m - Math.round(m / q) * q, dp = Math.abs(rp) / 1.4142, dm = Math.abs(rm) / 1.4142;
+      if (dp < w / 2 || dm < w / 2) { const onP = dp < w / 2 && (dm >= w / 2 || (Math.round(p / q) + Math.round(m / q)) % 2 === 0);
+        if (onP) sh(m / 1.4142, rp / 1.4142 + w / 2, Math.min(w / 2 - dp, edge), 10 + Math.round(p / q), o); else sh(p / 1.4142, rm / 1.4142 + w / 2, Math.min(w / 2 - dm, edge), 20 + Math.round(m / q), o); return; }
+      const ip = Math.floor(p / q), im = Math.floor(m / q), e = Math.min(dp, dm) - w / 2;
+      if ((ip + im) & 1) sh(x, y, Math.min(e, edge), 40 + ip * 7 + im, o); else sh(y, x, Math.min(e, edge), 40 + ip * 7 + im, o); return; }
+    const q = D / 4, w = 0.04, rx = x - Math.round(x / q) * q, ry = y - Math.round(y / q) * q, ax = Math.abs(rx), ay = Math.abs(ry); // Chantilly: woven straps
+    if (ax < w / 2 || ay < w / 2) { const onX = ax < w / 2 && (ay >= w / 2 || (Math.round(x / q) + Math.round(y / q)) % 2 === 0);
+      if (onX) sh(y, rx + w / 2, Math.min(w / 2 - ax, edge), 60 + Math.round(x / q), o); else sh(x, ry + w / 2, Math.min(w / 2 - ay, edge), 70 + Math.round(y / q), o); return; }
+    const ix = Math.floor(x / q), iy = Math.floor(y / q), e = Math.min(ax, ay) - w / 2;
+    if ((ix + iy) & 1) sh(x, y, Math.min(e, edge), 80 + ix * 5 + iy, o); else sh(y, x, Math.min(e, edge), 80 + ix * 5 + iy, o);
+  } };
+}
+function woodCanvas(kind, hex, S) { const p = woodPattern(kind), sh = woodShade(hex, Math.max(0.0011, 1.1 * p.T / S));
+  return { c: p.rects ? rasterRects(S, p.T, p.rects, sh) : pixelPattern(S, p.T, p.px(sh)), T: p.T, rot: p.rot || 0 }; }
+function tileCanvas([w, h, T], hex, S) {
+  const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), k = S / T, t = hexA(hex), dark = 0.2126 * t[0] + 0.7152 * t[1] + 0.0722 * t[2] < 0.4;
+  g.fillStyle = dark ? '#3c3a38' : '#cdc8bf'; g.fillRect(0, 0, S, S); const gp = Math.max(1, 0.0022 * k);
+  for (let i = 0; i < Math.round(T / w); i++) for (let j = 0; j < Math.round(T / h); j++) { g.fillStyle = rgbCss(t, 0.95 + 0.07 * hash2(i * 3.1 + 1, j * 7.7 + 2)); g.fillRect(i * w * k + gp / 2, j * h * k + gp / 2, w * k - gp, h * k - gp); }
+  g.globalAlpha = 0.35; g.globalCompositeOperation = 'multiply';
+  g.drawImage(pixelCanvas(256, (u, v, o) => { const L = 0.9 + 0.2 * fbm(u * 6, v * 6, 6, 6, 3); o[0] = o[1] = o[2] = L; }), 0, 0, S, S);
+  return { c, T };
+}
+function terrazzoCanvas(pat, [, base, chips], S) {
+  const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), r = mulberry32(pat.seed), k = S / pat.T, bt = hexA(base);
+  g.drawImage(pixelCanvas(256, (u, v, o) => { const L = 0.97 + 0.07 * (fbm(u * 6, v * 6, 6, 6, 3) - 0.5); o[0] = bt[0] * L; o[1] = bt[1] * L; o[2] = bt[2] * L; }), 0, 0, S, S);
+  const chip = (s0, s1) => { const x = r() * S, y = r() * S, sz = (s0 + Math.pow(r(), 2) * (s1 - s0)) * k, nv = 5 + Math.floor(r() * 4), rot = r() * 6.283;
+    g.fillStyle = rgbCss(hexA(chips[Math.floor(r() * chips.length)]), 0.88 + 0.22 * r());
+    const pts = []; for (let v = 0; v < nv; v++) { const a = rot + v / nv * 6.283 + (r() - 0.5) * 0.7, d = sz * (0.55 + 0.45 * r()); pts.push([Math.cos(a) * d, Math.sin(a) * d]); }
+    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { const cx = x + ox, cy = y + oy; if (cx + sz < 0 || cx - sz > S || cy + sz < 0 || cy - sz > S) continue;
+      g.beginPath(); pts.forEach(([px, py], j) => (j ? g.lineTo(cx + px, cy + py) : g.moveTo(cx + px, cy + py))); g.closePath(); g.fill(); } };
+  for (let i = 0; i < pat.n; i++) chip(pat.s0, pat.s1);
+  for (let i = 0; i < (pat.fill || 0); i++) chip(0.002, 0.006);
+  return { c, T: pat.T };
+}
+function trowelTex() { // hand-troweled concrete: soft clouds with overlapping trowel arcs
+  return texFrom(pixelCanvas(1024, (u, v, o) => { const n = fbm(u * 3, v * 3, 3, 3, 4), m = fbm(u * 12, v * 12, 12, 12, 2); let arc = 0;
+    for (const [cx, cy, f] of [[0.25, 0.3, 1], [0.7, 0.65, 1.3], [0.6, 0.1, 0.8], [0.1, 0.8, 1.1]]) { let dx = Math.abs(u - cx), dy = Math.abs(v - cy); dx = Math.min(dx, 1 - dx); dy = Math.min(dy, 1 - dy);
+      const d = Math.hypot(dx, dy); arc += Math.exp(-d * 4) * Math.pow(0.5 + 0.5 * Math.sin(d * 90 * f + n * 6), 12); }
+    const L = 0.86 + 0.09 * (n - 0.5) + 0.04 * (m - 0.5) - 0.05 * arc; o[0] = L; o[1] = L * 0.99; o[2] = L * 0.97; }), { rep: 1 / 2.4 });
+}
+function floorCanvasFor(t, a, b, S) { const F = FLOOR_TYPES[t];
+  if (t === 'tile') return tileCanvas(F.a.opts[a][1], F.b.opts[b][1], S);
+  if (t === 'terrazzo') return terrazzoCanvas(F.a.opts[a][1], F.b.opts[b], S);
+  return woodCanvas(F.a.opts[a][1], F.b.opts[b][1], S);
+}
+function floorTexture({ t, a, b }) {
+  const key = t === 'concrete' || t === 'carpet' ? t + a : t + a + '|' + b; if (FLOOR_TEX[key]) return FLOOR_TEX[key];
+  let tex;
+  if (t === 'carpet') tex = TEX.carpet;
+  else if (t === 'concrete') tex = a === 2 ? (TEX.trowel ??= trowelTex()) : TEX.polished;
+  else { const S = t === 'tile' && FLOOR_TYPES.tile.a.opts[a][1][2] > 2 ? 2048 : 1024, g = floorCanvasFor(t, a, b, S); tex = texFrom(g.c, { rep: 1 / g.T }); tex.rotation = g.rot || 0; }
+  return FLOOR_TEX[key] = tex;
+}
+const FLOOR_LOOK = { // colour (concrete/carpet tint a grey map), roughness, clearcoat, bump
+  wood: () => ({ r: 0.45, cc: 0.25, ccr: 0.3, bump: 0.4 }), parquet: () => ({ r: 0.45, cc: 0.25, ccr: 0.3, bump: 0.4 }),
+  concrete: (s) => ({ c: FLOOR_TYPES.concrete.b.opts[s.b][1], ...[{ r: 0.3, cc: 0.6, ccr: 0.18, bump: 0 }, { r: 0.68, cc: 0.001, ccr: 0.5, bump: 0 }, { r: 0.42, cc: 0.2, ccr: 0.3, bump: 0.12 }][s.a] }),
+  terrazzo: () => ({ r: 0.25, cc: 0.45, ccr: 0.12, bump: 0.05 }), tile: () => ({ r: 0.3, cc: 0.25, ccr: 0.15, bump: 0.8 }),
+  carpet: (s) => ({ c: FLOOR_TYPES.carpet.a.opts[s.a][1], r: 1, cc: 0.001, ccr: 0.5, bump: 0.6 }),
+};
+function applyFloor(z) {
+  const m = floorMat(z), s = floorState(z), L = FLOOR_LOOK[s.t](s), tex = floorTexture(s);
+  m.map = tex; m.bumpMap = tex; m.bumpScale = L.bump; m.color.set(L.c || '#ffffff'); m.roughness = L.r; m.clearcoat = L.cc; m.clearcoatRoughness = L.ccr; m.needsUpdate = true;
+  sun.shadow.needsUpdate = true;
+}
+function buildFloors() { // the Vatobella floor of every area, laid over the shell's screed
+  const P0 = P; P = MINE;
+  for (const [z, Z] of Object.entries(FLOOR_ZONES)) { for (const [x0, x1, z0, z1] of Z.rects) boxW(x0, x1, 0, 0.0055, z0, z1, floorMat(z), { cast: false }); /* above the shell's entry tile (0.004) */ applyFloor(z); }
+  P = P0;
+}
+function floorSwatch(t, part, i, s) { // small live previews for pattern / size rows, plain colour for tones
+  const F = FLOOR_TYPES[t], o = F[part].opts[i];
+  if (part === 'b') return t === 'terrazzo' ? `radial-gradient(circle at 25% 30%,${o[2][0]} 0 2px,transparent 3px),radial-gradient(circle at 70% 65%,${o[2][1]} 0 2px,transparent 3px),radial-gradient(circle at 45% 80%,${o[2][2]} 0 1.5px,transparent 2.5px),${o[1]}` : o[1];
+  if (t === 'carpet') return o[1];
+  if (t === 'concrete') return ['radial-gradient(circle at 30% 25%,#fff8 0 25%,transparent 45%),#cfcac2', '#cfcac2', 'repeating-radial-gradient(circle at 20% 20%,#d6d1c9 0 3px,#c4bfb7 3px 4px)'][i];
+  const key = t + i + '|' + s.b; if (FLOOR_SW[key]) return FLOOR_SW[key];
+  const g = t === 'tile' ? tileCanvas(o[1], F.b.opts[s.b][1], 96) : t === 'terrazzo' ? terrazzoCanvas({ ...o[1], T: Math.min(o[1].T, 0.25), n: Math.round(o[1].n * Math.min(1, 0.0625 / (o[1].T * o[1].T))), fill: o[1].fill && 400 }, F.b.opts[s.b], 96) : woodCanvas(o[1], F.b.opts[s.b][1], 96);
+  return FLOOR_SW[key] = `url(${g.c.toDataURL()}) center/cover`;
+}
+function floorSlots(z) { // three rows: type, then the type's own two choices (size/pattern/finish and tone)
+  const Z = FLOOR_ZONES[z], key = 'floor-' + z, st = () => floorState(z);
+  const row = (id, part) => ({ id, shared: key, rooms: Z.rooms,
+    get label() { return part === 't' ? 'Floor · ' + Z.name : FLOOR_TYPES[st().t][part].label; },
+    get hidden() { return part !== 't' && !FLOOR_TYPES[st().t][part]; },
+    get def() { return part === 't' ? Z.types.indexOf(Z.def) : part === 'b' ? FLOOR_TYPES[st().t].defB ?? 0 : 0; },
+    get opts() { if (part === 't') return Z.types.map((t) => ({ n: FLOOR_TYPES[t].n, sw: FLOOR_TYPES[t].sw }));
+      const s = st(), F = FLOOR_TYPES[s.t][part]; return F ? F.opts.map((o, i) => ({ n: o[0], sw: floorSwatch(s.t, part, i, s) })) : []; },
+    apply: (opt, instant, idx) => {
+      if (part === 't' && idx !== Z.types.indexOf(st().t)) { delete choices[key + '.fa']; delete choices[key + '.fb']; } // a new type starts from its first pattern and tone
+      choices[key + '.' + id] = idx; applyFloor(z); } });
+  return [row('ftype', 't'), row('fa', 'a'), row('fb', 'b')];
+}
+
+const WHITE_CEIL = '#f8f6f1';
+const housePaint = { id: 'paint', shared: 'house', label: 'Walls & ceiling (whole home)', apply: (opt, instant) => paintHouse(opt, instant), opts: [
+  ['Warm sand', '#efdcc2', WHITE_CEIL], ['Ivory', '#f3eddb', '#f3eddb'], ['Swiss coffee', '#eee8dc', '#eee8dc'], ['Cream', '#f0e2c3', '#f0e2c3'],
+  ['Chalk white', '#f3efe8', WHITE_CEIL], ['Blush', '#ead2c8', WHITE_CEIL], ['Terracotta', '#dcb59b', WHITE_CEIL], ['Sage', '#c9cfbd', WHITE_CEIL], ['Stone', '#d6d2cb', WHITE_CEIL],
+].map(([n, c, ceil]) => ({ n: ceil === c ? n + ' (walls + ceiling)' : n + ' walls, white ceiling', c, ceil, sw: `linear-gradient(${ceil} 0 34%, ${c} 34%)` })) };
+housePaintOpt = housePaint.opts[0];
+const lacquer = (n, c) => ({ n, c, sw: c, tex: null, r: 0.42, m: 0 });
+const steelFin = { n: 'Stainless steel', c: '#b4b6b8', sw: 'linear-gradient(135deg,#d9dbdd,#9fa2a5 55%,#c9cbcd)', tex: null, r: 0.36, m: 0.9 };
+const SW_OPTS = [fin('Cream', '#efe8da'), fin('Dark teal', '#16424a'), fin('Emerald', '#1f6b3a', { r: 0.14, m: 0.35 }), fin('Light blue', '#a9cbe0'), fin('Olive green', '#4f6b2a'), fin('Sage grey', '#a5ab9b'), fin('Petrol blue', '#2f6488'), fin('Mint', '#9fcfc6')];
+const swSlot = (gid) => ({ id: 'swc', label: 'Switches & outlets', mats: () => [[swm(gid), 1]], opts: SW_OPTS, def: gid === 'bath' ? 3 : 0 });
+const PALETTE = [fin('Chartreuse', '#bfb065'), fin('Parcel', '#e5e3da'), fin('Oxblood', '#5a1d22'), fin('Chambray', '#a9c0cb'), fin('Black fig', '#29100c'), fin('Capers', '#53461c')];
 const radSlots = (gid) => [
   { id: 'rad', label: 'Radiators', layout: 'rad-' + gid, opts: [
     { n: 'Tall round tube columns', sw: 'repeating-linear-gradient(90deg,#e9e1d1 0 3px,#bdb4a3 3px 5px)' },
@@ -2276,6 +2570,7 @@ const radSlots = (gid) => [
 ];
 const CHOOSERS = [
   { id: 'bath', title: 'Bathroom finishes', rooms: ['Bathroom'], slots: [
+    housePaint, swSlot('bath'),
     { id: 'shower', label: 'Shower tiles', mats: () => [[MM.shower, 1]], opts: [fin('Light blue', '#a9cbe0'), fin('Dusty rose', '#d8a49e'), fin('Burgundy', '#6f1f2c'), fin('Sage', '#a3b59c'), fin('Deep green', '#2f5a46'), fin('Ivory', '#eee8dd')] },
     { id: 'arch', label: 'Arch reveal', mats: () => [[MM.archChk, 1], [MM.archChkIn, 1]], opts: CHECKS.map(([n, b]) => ({ n: n + ' check', c: '#ffffff', sw: chkCss(b, '#f2eee6', 10), tex: checker('arch-' + n, archS, b) })) },
     { id: 'sfloor', label: 'Shower floor', mats: () => [[MM.mosaic, 1]], opts: CHECKS.map(([n, b]) => ({ n: n + ' check', c: '#ffffff', sw: chkCss(b, '#f2eee6', 14), tex: checker('floor-' + n, 0.10, b) })) },
@@ -2284,37 +2579,39 @@ const CHOOSERS = [
     { id: 'bmetal', label: 'Taps & fittings', mats: () => [[MM.steel, 1]], opts: [fin('Brushed steel', '#b4b6b8', { r: 0.38, m: 0.9 }), fin('Chrome', '#dcdee0', { r: 0.12, m: 1 }), fin('Brushed brass', '#b9935b', { r: 0.32, m: 1 }), fin('Matte black', '#2a2a2a', { r: 0.55, m: 0.3 })] },
   ] },
   { id: 'master', title: 'Master bedroom finishes', rooms: ['Bedroom 2', 'Walk-in closet'], slots: [
-    { id: 'walls', label: 'Walls (limewash)', mats: () => [[MM.paint, 1], [MM.paintIn, 1]], opts: [fin('Warm sand', '#efdcc2'), fin('Chalk white', '#f3efe8'), fin('Blush', '#ead2c8'), fin('Terracotta', '#dcb59b'), fin('Sage', '#c9cfbd'), fin('Stone', '#d6d2cb')] },
-    { id: 'floor', label: 'Floor', mats: () => [[MM.parquet, 1]], opts: [fin('Pastel green carpet', '#bdd4ae'), fin('Oat carpet', '#d9cdb8'), fin('Dusty pink carpet', '#e0c3bd'), fin('Powder blue carpet', '#c4d3de'), fin('Pale grey carpet', '#cfcfcb'),
-      { n: 'Oak V-parquet', c: '#d6a36a', sw: 'linear-gradient(135deg,#c7925c 25%,#b5814e 25% 50%,#c7925c 50% 75%,#b5814e 75%)', tex: () => TEX.chevron, bump: null, r: 0.42 }] },
+    housePaint,
+    ...floorSlots('master'), swSlot('master'),
     { id: 'bed', label: 'Headboard, bed & vanity', mats: () => [[MM.darkOak, 1]], opts: [fin('Dark oak', '#4a3324'), fin('Walnut', '#6a4630'), fin('Black', '#1e1a18'), fin('Burgundy lacquer', '#5e1a24'), fin('Honey', '#b98250')] },
     { id: 'chair', label: 'Vanity chair', mats: () => [[MM.velvet, 1]], opts: [fin('Burgundy', '#6a1e2a'), fin('Rust', '#a4482b'), fin('Olive', '#5b6a3c'), fin('Mustard', '#c99a2e'), fin('Pink', '#d79aa0'), fin('Cream', '#e9e0d0')] },
     { id: 'closet', label: 'Closet joinery', mats: () => [[MM.closet, 1]], opts: [fin('Black', '#151515'), fin('Dark walnut', '#4a2f20'), fin('Oak', '#b08a60'), fin('Olive', '#4b5440'), fin('Oxblood', '#4a1a1f')] },
     ...radSlots('master'),
   ] },
-  { id: 'bed1', title: 'Bedroom 1', rooms: ['Bedroom 1'], slots: radSlots('bed1') },
+  { id: 'bed1', title: 'Bedroom 1', rooms: ['Bedroom 1'], slots: [housePaint, ...floorSlots('bed1'), swSlot('bed1'), ...radSlots('bed1')] },
   { id: 'living', title: 'Living room', rooms: ['Living room'], slots: [
-    { id: 'sofa', label: 'Sofa', layout: 'sofa', opts: [
-      { n: 'Green cord floor sofa', sw: 'repeating-linear-gradient(90deg,#a8b18e 0 3px,#959e7c 3px 5px)' },
-      { n: 'Light blue sofa', sw: '#b5c7d6' },
-      { n: 'Cream cord corner sofa', sw: 'repeating-linear-gradient(90deg,#e6ddcb 0 3px,#d3c9b5 3px 5px)' }] },
+    ...floorSlots('living'), swSlot('living'),
+    { id: 'sofac', label: 'Sofa colour', mats: () => [[MM.navyWool, 1]], opts: [fin('Navy', '#4a566f'), ...PALETTE] },
+    { id: 'rugc', label: 'Carpet colour', mats: () => [[MM.rugL, 1]], opts: PALETTE, def: 1 },
     { id: 'coffee', label: 'Coffee table', layout: 'cof', opts: [
       { n: 'Smoked glass, chrome frame', sw: 'linear-gradient(135deg,#d6d8da 0 30%,#4a4440 30% 70%,#d6d8da 70%)' },
       { n: 'Round glass, chrome legs', sw: 'radial-gradient(circle,#e8efee 0 55%,#c9cbcd 57% 64%,#f0ebe3 66%)' }] },
-    { id: 'console', label: 'TV console', mats: () => [[MM.walnutL, 1]], opts: [fin('Dark walnut', '#5e3c28'), fin('Smoked oak', '#6e5543'), fin('Natural oak', '#b08a60'), fin('Black', '#1d1d1d')] },
-    { id: 'lwall', label: 'Walls (limewash)', mats: () => [[MM.paintK, 1]], opts: [fin('Warm sand', '#efdcc2'), fin('Chalk white', '#f3efe8'), fin('Terracotta', '#dcb59b'), fin('Sage', '#c9cfbd'), fin('Stone', '#d6d2cb')] },
+    { id: 'console', label: 'TV console', mats: () => [[MM.walnutL, 1]], opts: [fin('Dark walnut', '#5e3c28'), fin('Walnut', '#7a5236'), fin('Teak', '#9a6a3f'), fin('Smoked oak', '#6e5543'), fin('Natural oak', '#b08a60'), steelFin] },
+    housePaint,
     ...radSlots('living'),
   ] },
   { id: 'kitchen', title: 'Kitchen & living finishes', rooms: ['Kitchen', 'Dining', 'Hall', 'Entry'], slots: [
     { id: 'cab', label: 'Cabinets', mats: () => [[MM.walnut, 1]], opts: [fin('Dark walnut', '#5e3c28'), fin('Smoked oak', '#6e5543'), fin('Natural oak', '#b08a60'), fin('Black', '#1d1d1d'), fin('Sage', '#8d9a84')] },
     { id: 'top', label: 'Worktop, sink & tap', mats: () => [[MM.steelK, 1]], opts: [fin('Brushed steel', '#b4b6b8', { r: 0.38, m: 0.9 }), fin('Dark steel', '#55575a', { r: 0.4, m: 0.9 }), fin('Brushed brass', '#b9935b', { r: 0.32, m: 1 })] },
-    { id: 'kwall', label: 'Walls (limewash)', mats: () => [[MM.paintK, 1]], opts: [fin('Warm sand', '#efdcc2'), fin('Chalk white', '#f3efe8'), fin('Terracotta', '#dcb59b'), fin('Sage', '#c9cfbd'), fin('Stone', '#d6d2cb')] },
-    { id: 'layout', label: 'Dining layout', layout: true, opts: [
-      { n: 'Bench + walnut table', sw: 'linear-gradient(90deg,#d9cdb6 0 38%,#5e3c28 38%)' },
-      { n: 'Light blue round, 4', sw: 'radial-gradient(circle,#a9bccb 0 52%,#d7b88a 55%)' },
-      { n: 'Pink oval, 6', sw: 'radial-gradient(ellipse 72% 44%,#e8c6c4 0 62%,#d7b88a 65%)' }] },
-    { id: 'cushion', label: 'Dining bench cushions', mats: () => [[MM.oat, 1]], opts: [fin('Oat linen', '#d9cdb6'), fin('Rust', '#a4482b'), fin('Olive', '#6b7448'), fin('Terracotta', '#c27b5a'), fin('Cream', '#ece4d4'), fin('Burgundy', '#6a1e2a')] },
-    { id: 'conc', label: 'Polished concrete', mats: () => [[MM.concrete, 1]], opts: [fin('Light', '#d3cec5'), fin('Warm', '#cbbba6'), fin('Mid grey', '#a9a49c'), fin('Charcoal', '#6f6c68')] },
+    { id: 'klay', label: 'Wall cabinets', opts: [{ n: 'Hood cabinet + twin', sw: 'linear-gradient(90deg,#5e3c28 0 30%,#efe8da 30% 70%,#5e3c28 70%)' }, { n: 'Plastered hood, open wall', sw: 'linear-gradient(90deg,#efe8da 0 34%,#5e3c28 34% 38%,#efe8da 38%)' }],
+      apply: (opt, instant, idx) => { KLAYOUT = idx; updateVis(); } },
+    { id: 'upper', get hidden() { return KLAYOUT === 1; }, label: 'Hood cabinet & its twin', mats: () => [[MM.walnutU, 1], [MM.caneRing, 1]], opts: [fin('Dark walnut', '#5e3c28'), lacquer('Ivory', '#f3eddb'), lacquer('Swiss coffee', '#eee8dc'), lacquer('Cream', '#f0e2c3'), steelFin] },
+    housePaint,
+    { id: 'splash', label: 'Backsplash', opts: [{ n: 'Brushed stainless steel', sw: 'linear-gradient(135deg,#d9dbdd,#9fa2a5 55%,#c9cbcd)' }, { n: 'Small square tiles', sw: 'repeating-linear-gradient(0deg,#cfcac2 0 1px,transparent 1px 6px),repeating-linear-gradient(90deg,#cfcac2 0 1px,#e8c9c9 1px 6px)' }],
+      apply: (opt, instant, idx) => { SPLASH.steel.visible = idx === 0; SPLASH.tile.visible = idx === 1; sun.shadow.needsUpdate = true; } },
+    { id: 'splashc', label: 'Tile colour', get hidden() { return (choices['kitchen.splash'] ?? 0) !== 1; }, mats: () => [[MM.splashTile, 1]],
+      opts: [fin('Blush pink', '#e8c9c9'), fin('Mint', '#c6e2d3'), fin('Sky blue', '#c3d8e8'), fin('Butter yellow', '#f0e2a8'), fin('Lilac', '#d9cde6'), fin('Sage', '#c9d3bd'), fin('Peach', '#f1cfb4')] },
+    { id: 'udoor', get hidden() { return KLAYOUT === 1; }, label: 'Hood cabinet doors', opts: [{ n: 'Flat', sw: '#5e3c28' }, { n: 'Cane panel, whole door', sw: 'repeating-linear-gradient(45deg,#c69a5e 0 2px,#3a2618 2px 4px),#5e3c28' }],
+      apply: (opt, instant, idx) => { MM.caneDoor.visible = MM.caneRing.visible = idx === 1; sun.shadow.needsUpdate = true; } },
+    ...floorSlots('kitchen'), ...floorSlots('dining'), ...floorSlots('hall'), swSlot('kitchen'),
     ...radSlots('kitchen'),
   ] },
 ];
@@ -2333,23 +2630,27 @@ function applyOption(slot, opt, instant = false) {
     m.map = map; m.bumpMap = bump;
   });
 }
+const slotKey = (g, sl) => (sl.shared || g.id) + '.' + sl.id; // shared slots (walls & ceiling) keep one choice for the whole home
 function choose(gid, sid, idx, instant = false) {
-  const g = CHOOSERS.find((x) => x.id === gid), slot = g && g.slots.find((x) => x.id === sid), opt = slot && slot.opts[idx]; if (!opt) return;
-  if (slot.layout === true) setDiningLayout(idx); else if (slot.layout) { LAYSEL[slot.layout] = idx; updateVis(); } else applyOption(slot, opt, instant); choices[gid + '.' + sid] = idx; if (!instant) saveChoices(); renderChooser(true);
+  const g = CHOOSERS.find((x) => x.id === gid && x.slots.some((y) => y.id === sid && !y.shared)) || CHOOSERS.find((x) => x.slots.some((y) => y.shared === gid && y.id === sid));
+  const slot = g && (g.slots.find((x) => x.id === sid && x.shared === gid) || g.slots.find((x) => x.id === sid)), opt = slot && slot.opts[idx]; if (!opt) return;
+  if (slot.apply) slot.apply(opt, instant, idx); else if (slot.layout === true) setDiningLayout(idx); else if (slot.layout) { LAYSEL[slot.layout] = idx; updateVis(); } else applyOption(slot, opt, instant);
+  choices[slotKey(g, slot)] = idx; if (!instant) saveChoices(); renderChooser(true);
 }
 function applySavedChoices() { for (const [k, i] of Object.entries(choices)) { const [g, sl] = k.split('.'); try { choose(g, sl, i, true); } catch (e) {} } }
 function stepFinish(dt) {
   for (let i = finishTweens.length - 1; i >= 0; i--) { const tw = finishTweens[i]; tw.t = Math.min(1, tw.t + dt / 0.45); tw.m.color.lerpColors(tw.from, tw.to, ease(tw.t)); if (tw.t >= 1) finishTweens.splice(i, 1); }
 }
-let chooserGroup = null, chooserCollapsed = false;
+let chooserGroup = null, chooserCollapsed = false, chooserRoom = null;
+const visibleSlots = (g) => g.slots.filter((sl) => (!sl.rooms || sl.rooms.includes(chooserRoom)) && !sl.hidden);
 function renderChooser(force = false) {
   const el = $('chooser'), g = chooserGroup;
   if (!g) { el.classList.add('hidden'); return; }
   el.classList.remove('hidden'); el.classList.toggle('collapsed', chooserCollapsed);
   if (!force && el.dataset.g === g.id) return; el.dataset.g = g.id;
   el.innerHTML = `<div class="ch-head"><span class="ch-title">${g.title}</span><span>${g.id === 'kitchen' ? `<button data-act="open">${KITCHEN.open ? 'Close' : 'Open'} cabinets</button>` : ''}<button data-act="reset">Reset</button><button data-act="fold">${chooserCollapsed ? 'Show' : 'Hide'}</button></span></div>
-    <div class="ch-body">${g.slots.map((sl) => { const cur = choices[g.id + '.' + sl.id] ?? 0;
-      return `<div class="ch-row"><div class="ch-lab"><span>${sl.label}</span><span>${sl.opts[cur].n}</span></div><div class="ch-sw">${sl.opts.map((o, i) =>
+    <div class="ch-body">${visibleSlots(g).map((sl) => { const opts = sl.opts, cur = Math.min(choices[slotKey(g, sl)] ?? (sl.def ?? 0), opts.length - 1);
+      return `<div class="ch-row"><div class="ch-lab"><span>${sl.label}</span><span>${opts[cur].n}</span></div><div class="ch-sw">${opts.map((o, i) =>
         `<button class="sw${i === cur ? ' on' : ''}" title="${o.n}" data-s="${sl.id}" data-i="${i}" style="background:${o.sw}"></button>`).join('')}</div></div>`; }).join('')}
     <div class="ch-note">${locked ? 'Press Esc to free the mouse, then pick a finish.' : 'Click a swatch to try it. C hides this panel.'}</div></div>`;
 }
@@ -2357,8 +2658,8 @@ $('chooser').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b || !chooserGroup) return; const g = chooserGroup;
   if (b.dataset.act === 'fold') { toggleChooser(); return; }
   if (b.dataset.act === 'open') { toggleKitchen(); return; }
-  if (b.dataset.act === 'reset') { for (const sl of g.slots) choose(g.id, sl.id, 0); return; }
-  choose(g.id, b.dataset.s, +b.dataset.i);
+  if (b.dataset.act === 'reset') { for (const sl of visibleSlots(g)) choose(sl.shared || g.id, sl.id, sl.def ?? 0); return; }
+  { const sl = g.slots.find((x) => x.id === b.dataset.s && (!x.rooms || x.rooms.includes(chooserRoom))); choose(sl && sl.shared || g.id, b.dataset.s, +b.dataset.i); }
 });
 function toggleKitchen() { // open every kitchen door and drawer (staggered), or close them again
   KITCHEN.open = !KITCHEN.open;
@@ -2380,7 +2681,8 @@ function toggleChooser() { chooserCollapsed = !chooserCollapsed; if (!chooserCol
 function updateChooser(r) {
   const g = started && mode === 'walk' && !emptyMode && !tween && r ? CHOOSERS.find((x) => x.rooms.includes(r.n)) || null : null;
   const lockChanged = $('chooser').dataset.locked !== String(locked); $('chooser').dataset.locked = String(locked);
-  if (g !== chooserGroup || lockChanged) { chooserGroup = g; renderChooser(true); }
+  const rn = r ? r.n : null;
+  if (g !== chooserGroup || lockChanged || (g && rn !== chooserRoom)) { chooserGroup = g; chooserRoom = rn; renderChooser(true); }
 }
 
 /* ---------------- UI wiring ---------------- */
@@ -2419,6 +2721,7 @@ function frame() {
   updateDoors(dt);
   if (mode === 'doll') { marker.position.set(player.x, 0.03, player.z); marker.rotation.y = yaw; }
   hudTimer += dt; if (hudTimer > 0.12) { hudTimer = 0; updateHud(); drawMini(); }
+  MIRROR.t += dt; if (MIRROR.mesh && MIRROR.t > 2 && ROOTS.mine && ROOTS.mine.visible && (mode === 'doll' || player.x < 3.4)) { MIRROR.t = 0; MIRROR.mesh.visible = false; MIRROR.cam.update(renderer, scene); MIRROR.mesh.visible = true; }
   if (quality === 'high' && nightF > 0.04) composer.render(); else renderer.render(scene, camera);
   if (pendingSwap) { // cross-fade: freeze the current frame on top, swap, then fade the snapshot out
     const f = $('fade'); f.width = canvas.width; f.height = canvas.height; f.getContext('2d').drawImage(canvas, 0, 0);
@@ -2446,7 +2749,7 @@ async function init() {
   await status('Furnishing the rooms…', 0.7);
   FURN_COL = true;
   FURN_COL = false;
-  buildMineBath(); buildMineBedroom(); buildMineKitchen(); buildMineDining(); buildMineLiving(); buildRadiators();
+  buildMineBath(); buildMineBedroom(); buildMineKitchen(); buildMineDining(); buildMineLiving(); buildRadiators(); buildDevices(); buildFloors();
   buildLights(); finishFoliage(); buildDoors(); buildWorld();
   await status('Optimising geometry…', 0.8);
   scene.add(mergeGroup(G));
