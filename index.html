@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
 <title>Apartment 817 · 3D Tour</title>
 <style>
   :root { --ink:#1e1d1b; --paper:rgba(250,248,244,.84); --acc:#a8784a; }
@@ -85,6 +86,63 @@
   .toggle.on .sw { background:var(--acc); }
   .toggle.on .sw::after { transform:translateX(13px); }
   @media (max-width:1250px) { #timeCol { width:210px; } #miniWrap { display:none; } }
+  /* ---------- phones and tablets (touch) ---------- */
+  #touchUI, .touchkeys { display:none; }
+  body.touch { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; overscroll-behavior:none; }
+  body.touch button, body.touch #mini { touch-action:manipulation; }
+  body.touch #intro .card { touch-action:pan-y; }
+  body.touch canvas#c { touch-action:none; height:100dvh; }
+  body.touch #touchUI { display:block; }
+  body.touch .desk { display:none; }
+  body.touch .touchkeys { display:grid; }
+  #joy { position:fixed; left:calc(22px + env(safe-area-inset-left)); bottom:calc(26px + env(safe-area-inset-bottom)); width:124px; height:124px; border-radius:50%;
+    background:rgba(250,248,244,.26); border:1.5px solid rgba(255,255,255,.65); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); touch-action:none; z-index:3; }
+  #joyKnob { position:absolute; left:50%; top:50%; width:54px; height:54px; margin:-27px 0 0 -27px; border-radius:50%; background:rgba(250,248,244,.94); box-shadow:0 2px 10px rgba(0,0,0,.25); pointer-events:none; }
+  #actions { position:fixed; right:calc(14px + env(safe-area-inset-right)); bottom:calc(26px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; align-items:flex-end; gap:10px; z-index:3; }
+  .act { min-width:64px; height:46px; padding:0 16px; border-radius:23px; background:var(--paper); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+    box-shadow:0 4px 16px rgba(0,0,0,.22); font-size:14px; font-weight:620; touch-action:manipulation; }
+  .act.on, .act.strong { background:var(--ink); color:#fff; }
+  .act.off { display:none; }
+  #tapMark { position:fixed; width:0; height:0; pointer-events:none; }
+  body.touch.sheet #joy, body.touch.sheet #actions, body.touch.doll #joy { display:none; }
+  body.touch #brand { top:calc(10px + env(safe-area-inset-top)); left:calc(10px + env(safe-area-inset-left)); min-width:0; padding:8px 12px; border-radius:12px; }
+  body.touch #brand .t1, body.touch #brand .t2, body.touch #roomSub { display:none; }
+  body.touch #room { margin:0; font-size:13px; }
+  body.touch #topRight { top:calc(10px + env(safe-area-inset-top)); right:calc(10px + env(safe-area-inset-right)); padding:4px; }
+  body.touch #topRight button { padding:8px 12px; font-size:12.5px; touch-action:manipulation; }
+  body.touch #qualityBtn { display:none; }
+  body.touch #dock { top:calc(60px + env(safe-area-inset-top)); bottom:auto; padding:6px 10px; gap:10px; max-width:calc(100% - 20px); }
+  body.touch #dock .pill, body.touch #timeLabels { display:none; }
+  body.touch #timeCol { width:140px; }
+  body.touch #emptyBtn { padding:6px 10px; font-size:12px; touch-action:manipulation; }
+  body.touch #clock { font-size:12.5px; width:40px; }
+  body.touch input[type=range] { touch-action:pan-x; margin:8px 0; }
+  body.touch input[type=range]::-webkit-slider-thumb { width:24px; height:24px; }
+  body.touch #miniWrap { display:none; left:50%; top:50%; bottom:auto; transform:translate(-50%,-50%); z-index:6; padding:10px; }
+  body.touch #miniWrap.show { display:block; }
+  body.touch #hint, body.touch #cross { display:none; }
+  body.touch #toast { top:calc(108px + env(safe-area-inset-top)); }
+  body.touch #chooser { top:auto; bottom:0; left:0; right:0; width:auto; max-height:56dvh; border-radius:18px 18px 0 0; padding:14px 16px calc(16px + env(safe-area-inset-bottom)); z-index:4; touch-action:pan-y; }
+  body.touch #chooser.collapsed { display:none; }
+  body.touch #chooser .ch-title { font-size:15px; }
+  body.touch #chooser .ch-head button { padding:9px 13px; font-size:13px; opacity:.85; }
+  body.touch #chooser .ch-lab { font-size:12.5px; }
+  body.touch #chooser .ch-sw { flex-wrap:nowrap; overflow-x:auto; gap:9px; padding:4px 3px 7px; touch-action:pan-x; scrollbar-width:none; }
+  body.touch #chooser .ch-sw::-webkit-scrollbar { display:none; }
+  body.touch #chooser .sw { width:40px; height:40px; flex:none; }
+  body.touch #intro .card { width:calc(100% - 28px); max-width:440px; max-height:calc(100dvh - 40px); overflow:auto; padding:20px; }
+  body.touch #intro h1 { font-size:19px; }
+  @media (orientation:landscape) and (max-height:500px) {
+    body.touch #dock { top:calc(10px + env(safe-area-inset-top)); left:50%; }
+    body.touch #toast { top:calc(60px + env(safe-area-inset-top)); }
+    body.touch #joy { width:110px; height:110px; bottom:calc(16px + env(safe-area-inset-bottom)); }
+    body.touch #actions { flex-direction:row; flex-wrap:wrap-reverse; justify-content:flex-end; max-width:60vw; bottom:calc(16px + env(safe-area-inset-bottom)); }
+    body.touch #chooser { max-height:70dvh; left:auto; width:min(420px, 60vw); border-radius:18px 0 0 0; }
+    body.touch #intro p { display:none; }
+    body.touch #intro .card { padding:14px 18px; }
+    body.touch .touchkeys { gap:4px 10px; margin:10px 0 12px; font-size:12px; }
+    body.touch #miniWrap { transform:translate(-50%,-50%) scale(.8); }
+  }
 </style>
 <script type="importmap">
 { "imports": {
@@ -126,12 +184,22 @@
 <div id="hint"></div>
 <div id="toast"></div>
 <div id="cross"></div>
+<div id="touchUI">
+  <div id="joy"><div id="joyKnob"></div></div>
+  <div id="actions">
+    <button id="doorBtn" class="act strong off">Open door</button>
+    <button id="cabBtn" class="act off">Open cabinets</button>
+    <button id="finBtn" class="act off">Finishes</button>
+    <button id="mapBtn" class="act">Plan</button>
+    <button id="tiltBtn" class="act">Tilt</button>
+  </div>
+</div>
 
 <div id="intro">
   <div class="card panel">
     <h1>Apartment 817 · walkthrough</h1>
     <p>You're in the building corridor, facing the front door. Walk in, then look around every room and step out onto the south terrace.</p>
-    <div class="keys">
+    <div class="keys desk">
       <span><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></span><span>Walk (hold <kbd>Shift</kbd> to go faster)</span>
       <span><kbd>Mouse</kbd></span><span>Look around (click the view first; drag also works)</span>
       <span><kbd>E</kbd></span><span>Open or close the door in front of you</span>
@@ -139,6 +207,15 @@
       <span><kbd>C</kbd></span><span>Show or hide the finish picker for the room you are in</span>
       <span><kbd>F</kbd></span><span>Empty house: hide all furniture and fittings</span>
       <span><kbd>Esc</kbd></span><span>Release the mouse</span>
+    </div>
+    <div class="keys touchkeys">
+      <span><kbd>Joystick</kbd></span><span>Walk (bottom left; push further to go faster)</span>
+      <span><kbd>Drag</kbd></span><span>Look around (anywhere on the right)</span>
+      <span><kbd>Tap</kbd></span><span>Tap the floor to walk there; tap a door to open or close it</span>
+      <span><kbd>Finishes</kbd></span><span>Pick colours and materials for the room you're in</span>
+      <span><kbd>Plan</kbd></span><span>Open the floor plan and tap a room to jump there</span>
+      <span><kbd>Dollhouse</kbd></span><span>Roof off: drag to spin, pinch to zoom, tap a floor to walk there</span>
+      <span><kbd>Tilt</kbd></span><span>Optional: turn the phone to look around</span>
     </div>
     <button id="startBtn" class="primary">Start the tour</button>
   </div>
@@ -181,7 +258,10 @@ async function status(msg, p) { $('loadMsg').textContent = msg; $('loadBar').sty
 /* ---------------- renderer ---------------- */
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+const TOUCH = /[?&]mobile=1/.test(location.search) || matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent));
+if (TOUCH) document.body.classList.add('touch');
+const pixelCap = (q) => (q === 'high' ? Math.min(devicePixelRatio, TOUCH ? 2 : 1.75) : (TOUCH ? Math.min(devicePixelRatio, 1.5) : 1));
+renderer.setPixelRatio(pixelCap(TOUCH ? 'fast' : 'high'));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -2074,7 +2154,7 @@ function buildMineBath() {
   // one-piece mirror, counter to 2.1 m, with a hidden LED halo
   mesh(new THREE.PlaneGeometry(2.36, 1.48), M.halo, 8.15, 1.76, -2.387, F);
   boxW(7.12, 9.18, 1.17, 2.35, -2.380, -2.372, MAT.alu, F);
-  { const mr = new Reflector(new THREE.PlaneGeometry(2.06, 1.18), { textureWidth: 1024, textureHeight: 588, color: 0xc9cccd, clipBias: 0.003 });
+  { const mr = new Reflector(new THREE.PlaneGeometry(2.06, 1.18), { textureWidth: TOUCH ? 512 : 1024, textureHeight: TOUCH ? 294 : 588, color: 0xc9cccd, clipBias: 0.003 });
     mr.position.set(8.15, 1.76, -2.371); mr.userData.keep = true; P.add(mr); }
   for (const [x, ry] of [[9.191, -Math.PI / 2], [7.111, Math.PI / 2]]) under(group(x, 1.10, -2.10, ry), () => { // round ceramic socket
     mesh(CYL(0.042, 0.043, 0.012, 40), swm('bath'), 0, 0, 0.006, { rx: Math.PI / 2, cast: false });
@@ -2364,13 +2444,66 @@ function pushRect(px, pz, x0, x1, z0, z1) {
 }
 function insideCollider(x, z) { return COL.some(([x0, x1, z0, z1, f]) => colOn(f) && x > x0 - PR && x < x1 + PR && z > z0 - PR && z < z1 + PR); }
 
-canvas.addEventListener('click', () => { if (mode === 'walk' && started && !tween && canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } });
+canvas.addEventListener('click', () => { if (!TOUCH && mode === 'walk' && started && !tween && canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } });
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; $('cross').style.opacity = locked ? 1 : 0; });
 document.addEventListener('mousemove', (e) => { if (locked && mode === 'walk' && !tween) { yaw -= e.movementX * 0.0022; pitch = clamp(pitch - e.movementY * 0.0022, -1.35, 1.35); } });
-let drag = null;
-canvas.addEventListener('pointerdown', (e) => { if (mode === 'walk' && !locked) drag = { x: e.clientX, y: e.clientY }; });
-addEventListener('pointermove', (e) => { if (!drag || tween) return; yaw -= (e.clientX - drag.x) * 0.004; pitch = clamp(pitch - (e.clientY - drag.y) * 0.004, -1.35, 1.35); drag.x = e.clientX; drag.y = e.clientY; });
-addEventListener('pointerup', () => { drag = null; });
+let drag = null, tapRec = null;
+canvas.addEventListener('pointerdown', (e) => {
+  tapRec = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
+  if (mode === 'walk' && !locked && (!drag || TOUCH)) drag = { x: e.clientX, y: e.clientY, id: e.pointerId };
+});
+addEventListener('pointermove', (e) => { if (!drag || tween || e.pointerId !== drag.id) return; const k = TOUCH ? 0.0058 : 0.004;
+  yaw -= (e.clientX - drag.x) * k; pitch = clamp(pitch - (e.clientY - drag.y) * k, -1.35, 1.35); drag.x = e.clientX; drag.y = e.clientY; });
+const endPointer = (e) => {
+  if (drag && e.pointerId === drag.id) drag = null;
+  if (TOUCH && tapRec && e.pointerId === tapRec.id && e.target === canvas && Math.hypot(e.clientX - tapRec.x, e.clientY - tapRec.y) < 10 && performance.now() - tapRec.t < 350 && !tween && started) {
+    if (mode === 'doll') dollJump(e.clientX, e.clientY); else tapAt(e.clientX, e.clientY); }
+  if (tapRec && e.pointerId === tapRec.id) tapRec = null;
+};
+addEventListener('pointerup', endPointer); addEventListener('pointercancel', (e) => { if (drag && e.pointerId === drag.id) drag = null; tapRec = null; });
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+// ---------- touch: joystick, tap to walk / tap a door, action buttons, tilt to look
+const JOY = { f: 0, s: 0, m: 0, id: null }; let WALKTO = null;
+{ const joy = $('joy'), knob = $('joyKnob'), R = 48;
+  const upd = (e) => { const r = joy.getBoundingClientRect(); let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2); const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`; JOY.s = dx / R; JOY.f = -dy / R; JOY.m = Math.min(1, Math.hypot(dx, dy) / R); if (JOY.m > 0.15) WALKTO = null; };
+  joy.addEventListener('pointerdown', (e) => { JOY.id = e.pointerId; try { joy.setPointerCapture(e.pointerId); } catch (_) {} upd(e); e.preventDefault(); e.stopPropagation(); });
+  joy.addEventListener('pointermove', (e) => { if (e.pointerId === JOY.id) upd(e); });
+  const end = (e) => { if (e.pointerId !== JOY.id) return; JOY.id = null; JOY.f = JOY.s = JOY.m = 0; knob.style.transform = ''; };
+  joy.addEventListener('pointerup', end); joy.addEventListener('pointercancel', end); joy.addEventListener('lostpointercapture', end); }
+const tapMark = new THREE.Mesh(new THREE.RingGeometry(0.10, 0.16, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
+tapMark.rotation.x = -Math.PI / 2; tapMark.renderOrder = 5; scene.add(tapMark);
+const shownChain = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return !o.material || o.material.visible !== false; };
+function tapAt(cx, cy) { // walk mode: tap a door to open/close it, tap the floor to walk there
+  const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1), camera); ray.far = 14;
+  const hit = ray.intersectObjects(scene.children, true).find((h) => h.object.isMesh && shownChain(h.object) && h.object !== tapMark);
+  if (hit) for (const d of DOORS) { let q = hit.object; while (q && q !== d.pivot && q !== d.panel) q = q.parent;
+    if (q) { if (hit.distance < 4) { toggleDoor(d); toast(`${doorIsOpen(d) ? 'Opening' : 'Closing'} ${d.label}`); } else toast('Walk closer to open that door'); return; } }
+  let pt = null;
+  if (hit && hit.point.y < 0.06 && hit.face && Math.abs(hit.face.normal.y) > 0.5) pt = hit.point;
+  else { const g = new THREE.Vector3(); if (ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), g) && (!hit || g.distanceTo(ray.ray.origin) <= hit.distance + 0.05)) pt = g; }
+  if (!pt || !roomAt(pt.x, pt.z)) return;
+  if (insideCollider(pt.x, pt.z)) { toast('That spot is taken, tap an open floor'); return; }
+  WALKTO = { x: pt.x, z: pt.z, life: Math.hypot(pt.x - player.x, pt.z - player.z) / 1.2 + 1.5 };
+  tapMark.position.set(pt.x, 0.02, pt.z); tapMark.material.opacity = 0.9;
+}
+$('doorBtn').addEventListener('click', () => useDoor());
+$('cabBtn').addEventListener('click', () => toggleKitchen());
+$('finBtn').addEventListener('click', () => toggleChooser());
+$('mapBtn').addEventListener('click', () => $('miniWrap').classList.toggle('show'));
+const TILT = { on: false, a: null, b: null, g: null };
+if (typeof DeviceOrientationEvent === 'undefined') $('tiltBtn').classList.add('off');
+$('tiltBtn').addEventListener('click', async () => {
+  if (!TILT.on && DeviceOrientationEvent.requestPermission) { try { if (await DeviceOrientationEvent.requestPermission() !== 'granted') { toast('Motion access was not allowed'); return; } } catch (err) { toast('Motion access needs the page on https'); return; } }
+  TILT.on = !TILT.on; TILT.a = TILT.b = TILT.g = null; $('tiltBtn').classList.toggle('on', TILT.on); toast(TILT.on ? 'Turn the phone to look around' : 'Tilt look is off');
+});
+addEventListener('deviceorientation', (e) => {
+  if (!TILT.on || mode !== 'walk' || tween || e.alpha == null) return;
+  const ang = screen.orientation ? screen.orientation.angle : (window.orientation || 0), land = ang % 180 !== 0, sg = (ang === 90) ? 1 : -1;
+  if (TILT.a != null) { let da = e.alpha - TILT.a; if (da > 180) da -= 360; if (da < -180) da += 360; const dp = land ? (e.gamma - TILT.g) * sg : (e.beta - TILT.b);
+    if (Math.abs(da) < 25) yaw += da * Math.PI / 180; if (Math.abs(dp) < 25) pitch = clamp(pitch + dp * Math.PI / 180, -1.35, 1.35); }
+  TILT.a = e.alpha; TILT.b = e.beta; TILT.g = e.gamma;
+});
 addEventListener('keydown', (e) => {
   if (!started) return;
   keys.add(e.code);
@@ -2400,8 +2533,12 @@ function updateWalk(dt) {
   let f = 0, s = 0;
   if (keys.has('KeyW') || keys.has('ArrowUp')) f += 1; if (keys.has('KeyS') || keys.has('ArrowDown')) f -= 1;
   if (keys.has('KeyD') || keys.has('ArrowRight')) s += 1; if (keys.has('KeyA') || keys.has('ArrowLeft')) s -= 1;
-  const sp = (keys.has('ShiftLeft') || keys.has('ShiftRight')) ? 2.6 : 1.35;
-  let mx = -Math.sin(yaw) * f + Math.cos(yaw) * s, mz = -Math.cos(yaw) * f - Math.sin(yaw) * s; const len = Math.hypot(mx, mz); if (len > 0) { mx /= len; mz /= len; }
+  let sp = (keys.has('ShiftLeft') || keys.has('ShiftRight')) ? 2.6 : 1.35;
+  if (JOY.m > 0.08 && !f && !s) { f = JOY.f; s = JOY.s; sp = JOY.m > 0.92 ? 2.2 : 1.45 * JOY.m + 0.1; }
+  let mx = -Math.sin(yaw) * f + Math.cos(yaw) * s, mz = -Math.cos(yaw) * f - Math.sin(yaw) * s; const len = Math.hypot(mx, mz); if (len > 0) { mx /= len; mz /= len; WALKTO = null; }
+  else if (WALKTO) { const dx = WALKTO.x - player.x, dz = WALKTO.z - player.z, dd = Math.hypot(dx, dz); WALKTO.life -= dt;
+    if (dd < 0.08 || WALKTO.life < 0) WALKTO = null; else { mx = dx / dd; mz = dz / dd; sp = Math.min(1.5, dd * 2.5 + 0.2); } }
+  if (tapMark.material.opacity > 0) tapMark.material.opacity = WALKTO ? 0.9 : Math.max(0, tapMark.material.opacity - dt * 2.5);
   const k = 1 - Math.exp(-dt * 9); vel.x += (mx * sp - vel.x) * k; vel.y += (mz * sp - vel.y) * k;
   const [nx, nz] = resolve(player.x + vel.x * dt, player.z + vel.y * dt); player.x = nx; player.z = nz;
   const speed = vel.length(); bob += dt * speed * 5.2;
@@ -2410,7 +2547,7 @@ function updateWalk(dt) {
 }
 const orbit = new OrbitControls(camera, canvas);
 orbit.enabled = false; orbit.enableDamping = true; orbit.dampingFactor = 0.08; orbit.target.set(4.75, 0, 3.2);
-orbit.maxPolarAngle = 1.3; orbit.minDistance = 5; orbit.maxDistance = 38; orbit.screenSpacePanning = false;
+orbit.maxPolarAngle = 1.3; orbit.minDistance = 5; orbit.maxDistance = TOUCH ? 70 : 38; orbit.screenSpacePanning = false;
 const marker = new THREE.Group();
 { const ring = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.24, 32), new THREE.MeshBasicMaterial({ color: 0xc8925a, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2;
   const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.32, 3), new THREE.MeshBasicMaterial({ color: 0xc8925a })); arrow.rotation.x = -Math.PI / 2; arrow.position.z = -0.38;
@@ -2479,25 +2616,26 @@ function toggleView() {
   if (tween || !started) return;
   if (mode === 'walk') {
     if (document.pointerLockElement) document.exitPointerLock();
-    mode = 'doll'; showCeil = false; updateVis(); marker.visible = true;
+    mode = 'doll'; document.body.classList.add('doll'); showCeil = false; updateVis(); marker.visible = true;
     WORLD.visible = false; sky.visible = false; plinth.visible = true; scene.background = DOLL_BG;
-    const to = new THREE.Vector3(-1.6, 13.2, 14.6); orbit.target.set(4.75, 0, 3.2);
+    orbit.target.set(4.75, 0, 3.2); const fit = Math.max(1, 1.05 / camera.aspect); // pull back on tall (portrait) screens so the whole flat fits
+    const to = new THREE.Vector3(-1.6, 13.2, 14.6).sub(orbit.target).multiplyScalar(fit).add(orbit.target);
     tweenTo(to, lookQuat(to, orbit.target), 1.5, () => { orbit.enabled = true; orbit.update(); }, 45);
     $('viewBtn').textContent = 'Walk inside';
   } else {
-    mode = 'walk'; orbit.enabled = false; marker.visible = false;
+    mode = 'walk'; document.body.classList.remove('doll'); orbit.enabled = false; marker.visible = false;
     tweenTo(new THREE.Vector3(player.x, EYE, player.z), walkQuat(), 1.4, () => { showCeil = true; updateVis(); WORLD.visible = true; sky.visible = true; plinth.visible = false; scene.background = null; sun.shadow.needsUpdate = true; }, 70);
     $('viewBtn').textContent = 'Dollhouse view';
   }
 }
-canvas.addEventListener('dblclick', (e) => {
-  if (mode !== 'doll' || tween) return;
-  const ndc = new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+canvas.addEventListener('dblclick', (e) => { if (mode !== 'doll' || tween) return; dollJump(e.clientX, e.clientY); });
+function dollJump(cx, cy) {
+  const ndc = new THREE.Vector2(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1);
   const ray = new THREE.Raycaster(); ray.setFromCamera(ndc, camera);
   const hit = new THREE.Vector3(); if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit)) return;
   if (!roomAt(hit.x, hit.z) || insideCollider(hit.x, hit.z)) { toast('Pick an open spot on a floor'); return; }
   player.x = hit.x; player.z = hit.z; toggleView();
-});
+}
 
 /* ---------------- rooms, minimap, HUD ---------------- */
 const ROOMS = [
@@ -2535,12 +2673,15 @@ function drawMini() {
 mini.addEventListener('click', (e) => {
   if (!started) return; const r = mini.getBoundingClientRect(); const x = (e.clientX - r.left) / MS + MX0, z = (e.clientY - r.top) / MS + MZ0;
   if (!roomAt(x, z) || insideCollider(x, z)) { toast('That spot is blocked — try an open floor'); return; }
-  player.x = x; player.z = z; vel.set(0, 0); if (mode === 'doll') toggleView();
+  player.x = x; player.z = z; vel.set(0, 0); WALKTO = null; $('miniWrap').classList.remove('show'); if (mode === 'doll') toggleView();
 });
 let toastTimer; function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.style.opacity = 0), 2400); }
 let lastRoom = null;
 function updateHud() {
-  const r = roomAt(player.x, player.z); updateChooser(r); if (r && r !== lastRoom) { lastRoom = r; $('room').textContent = r.n; $('roomSub').textContent = r.t; }
+  const r = roomAt(player.x, player.z); updateChooser(r);
+  if (TOUCH) { const d = mode === 'walk' && started ? nearestDoor() : null, db = $('doorBtn'); db.classList.toggle('off', !d); if (d) db.textContent = doorIsOpen(d) ? 'Close door' : 'Open door';
+    const cb = $('cabBtn'), cab = !!(chooserGroup && chooserGroup.id === 'kitchen'); cb.classList.toggle('off', !cab); if (cab) cb.textContent = KITCHEN.open ? 'Close cabinets' : 'Open cabinets';
+    $('finBtn').classList.toggle('off', !chooserGroup); $('finBtn').classList.toggle('on', !!chooserGroup && !chooserCollapsed); } if (r && r !== lastRoom) { lastRoom = r; $('room').textContent = r.n; $('roomSub').textContent = r.t; }
   const hint = $('hint');
   if (mode === 'walk' && started) { const d = nearestDoor(); if (d) { hint.textContent = `Press E to ${doorIsOpen(d) ? 'close' : 'open'} ${d.label}`; hint.style.opacity = 1; } else hint.style.opacity = 0; }
   else hint.style.opacity = 0;
@@ -2709,7 +2850,7 @@ function floorTexture({ t, a, b }) {
   let tex;
   if (t === 'carpet') tex = TEX.carpet;
   else if (t === 'concrete') tex = a === 2 ? (TEX.trowel ??= trowelTex()) : TEX.polished;
-  else { const S = t === 'tile' && FLOOR_TYPES.tile.a.opts[a][1][2] > 2 ? 2048 : 1024, g = floorCanvasFor(t, a, b, S); tex = texFrom(g.c, { rep: 1 / g.T }); tex.rotation = g.rot || 0; }
+  else { const S = t === 'tile' && FLOOR_TYPES.tile.a.opts[a][1][2] > 2 && !TOUCH ? 2048 : 1024, g = floorCanvasFor(t, a, b, S); tex = texFrom(g.c, { rep: 1 / g.T }); tex.rotation = g.rot || 0; }
   return FLOOR_TEX[key] = tex;
 }
 const FLOOR_LOOK = { // colour (concrete/carpet tint a grey map), roughness, clearcoat, bump
@@ -2858,10 +2999,11 @@ function applySavedChoices() { for (const [k, i] of Object.entries(choices)) { c
 function stepFinish(dt) {
   for (let i = finishTweens.length - 1; i >= 0; i--) { const tw = finishTweens[i]; tw.t = Math.min(1, tw.t + dt / 0.45); tw.m.color.lerpColors(tw.from, tw.to, ease(tw.t)); if (tw.t >= 1) finishTweens.splice(i, 1); }
 }
-let chooserGroup = null, chooserCollapsed = false, chooserRoom = null;
+let chooserGroup = null, chooserCollapsed = TOUCH, chooserRoom = null; // on phones the finishes sheet starts closed
 const visibleSlots = (g) => g.slots.filter((sl) => (!sl.rooms || sl.rooms.includes(chooserRoom)) && !sl.hidden);
 function renderChooser(force = false) {
   const el = $('chooser'), g = chooserGroup;
+  document.body.classList.toggle('sheet', TOUCH && !!g && !chooserCollapsed);
   if (!g) { el.classList.add('hidden'); return; }
   el.classList.remove('hidden'); el.classList.toggle('collapsed', chooserCollapsed);
   if (!force && el.dataset.g === g.id) return; el.dataset.g = g.id;
@@ -2869,7 +3011,7 @@ function renderChooser(force = false) {
     <div class="ch-body">${visibleSlots(g).map((sl) => { const opts = sl.opts, cur = Math.min(choices[slotKey(g, sl)] ?? (sl.def ?? 0), opts.length - 1);
       return `<div class="ch-row"><div class="ch-lab"><span>${sl.label}</span><span>${opts[cur].n}</span></div><div class="ch-sw">${opts.map((o, i) =>
         `<button class="sw${i === cur ? ' on' : ''}" title="${o.n}" data-s="${sl.id}" data-i="${i}" style="background:${o.sw}"></button>`).join('')}</div></div>`; }).join('')}
-    <div class="ch-note">${locked ? 'Press Esc to free the mouse, then pick a finish.' : 'Click a swatch to try it. C hides this panel.'}</div></div>`;
+    <div class="ch-note">${TOUCH ? 'Tap a swatch to try it. Swipe a row sideways for more.' : locked ? 'Press Esc to free the mouse, then pick a finish.' : 'Click a swatch to try it. C hides this panel.'}</div></div>`;
 }
 $('chooser').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b || !chooserGroup) return; const g = chooserGroup;
@@ -2910,7 +3052,7 @@ const tNoon = (SOLAR_NOON - T_MORNING) / (T_SUNSET - T_MORNING) * 0.72; $('lblNo
 document.querySelector('#timeLabels span:last-child').style.left = '100%';
 let quality = 'high';
 function setQuality(q, silent) {
-  quality = q; renderer.setPixelRatio(q === 'high' ? Math.min(devicePixelRatio, 1.75) : 1); resize();
+  quality = q; renderer.setPixelRatio(pixelCap(q)); resize();
   const sz = q === 'high' ? 2048 : 1024;
   if (sun.shadow.mapSize.x !== sz) { sun.shadow.mapSize.set(sz, sz); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   sun.shadow.needsUpdate = true; $('qualityBtn').textContent = q === 'high' ? 'High quality' : 'Fast mode';
@@ -2921,10 +3063,11 @@ function resize() {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
   if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); }
 }
-addEventListener('resize', resize);
+addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 250));
+if (TOUCH) { setQuality('fast', true); $('miniTip').textContent = 'Tap the plan to jump there'; }
 $('startBtn').addEventListener('click', () => {
   started = true; $('intro').classList.add('hidden'); canvas.focus();
-  try { const p = canvas.requestPointerLock && canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+  if (!TOUCH) try { const p = canvas.requestPointerLock && canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
   perf.armed = performance.now() + 1500;
 });
 
@@ -2938,7 +3081,7 @@ function frame() {
   updateDoors(dt);
   if (mode === 'doll') { marker.position.set(player.x, 0.03, player.z); marker.rotation.y = yaw; }
   hudTimer += dt; if (hudTimer > 0.12) { hudTimer = 0; updateHud(); drawMini(); }
-  MIRROR.t += dt; if (MIRROR.mesh && MIRROR.t > 2 && ROOTS.mine && ROOTS.mine.visible && (mode === 'doll' || player.x < 3.4)) { MIRROR.t = 0; MIRROR.mesh.visible = false; MIRROR.cam.update(renderer, scene); MIRROR.mesh.visible = true; }
+  MIRROR.t += dt; if (MIRROR.mesh && MIRROR.t > (TOUCH ? 8 : 2) && ROOTS.mine && ROOTS.mine.visible && (mode === 'doll' || player.x < 3.4)) { MIRROR.t = 0; MIRROR.mesh.visible = false; MIRROR.cam.update(renderer, scene); MIRROR.mesh.visible = true; }
   if (quality === 'high' && nightF > 0.04) composer.render(); else renderer.render(scene, camera);
   if (pendingSwap) { // cross-fade: freeze the current frame on top, swap, then fade the snapshot out
     const f = $('fade'); f.width = canvas.width; f.height = canvas.height; f.getContext('2d').drawImage(canvas, 0, 0);
